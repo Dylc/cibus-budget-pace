@@ -142,66 +142,6 @@ minutes first.
 ## Q&A
 
 <details>
-<summary>How do I update?</summary>
-
-```bash
-uv tool upgrade cibus-budget
-```
-
-Your settings, password, login session and daily job are kept. If the daily job ever stops
-working after an update, run `cibus-budget schedule-install` to rewrite it.
-
-</details>
-
-<details>
-<summary>How do I delete it?</summary>
-
-```bash
-cibus-budget uninstall --purge
-uv tool uninstall cibus-budget
-```
-
-The first command removes the daily job, deletes `~/.cibus-budget` (settings, login session, browser
-profile, log) and deletes the password from the macOS Keychain. The second removes the program.
-
-Without `--purge`, `uninstall` only removes the daily job and keeps your data, which is useful if you
-plan to reinstall.
-
-</details>
-
-<details>
-<summary>Where are my username and password? How do I change them?</summary>
-
-| what | where it is saved | how to change |
-|---|---|---|
-| username | `~/.cibus-budget/config.toml` | `cibus-budget config set user NEW_NAME` |
-| password | macOS **Keychain** (Keychain Access app, search `cibus-budget`). Never in a plain file. | `cibus-budget password` |
-| settings (time, max per day...) | `~/.cibus-budget/config.toml` | `cibus-budget config set KEY VALUE`, or edit the file |
-| login session | `~/.cibus-budget/token` and `browser-profile/` | `cibus-budget login` |
-| daily job log | `~/.cibus-budget/run.log` | |
-
-`cibus-budget config show` prints all of this, with the current values.
-
-- Wrong password? Run `cibus-budget password`, then `cibus-budget check` to test.
-- Changed the username? Also run `cibus-budget password`, because the Keychain item belongs to the username.
-
-</details>
-
-<details>
-<summary>How do I change the daily time?</summary>
-
-```bash
-cibus-budget config set time 08:45    # or: cibus-budget schedule-install --time 08:45
-cibus-budget schedule-remove          # stop reminders
-```
-
-That updates the daily job right away. `workdays` works the same way. The job is a `launchd` agent:
-`~/Library/LaunchAgents/com.cibus-budget.daily.plist`. If the laptop is asleep at that time, it runs
-when the laptop wakes up.
-
-</details>
-
-<details>
 <summary>Does this work on Linux? Mac? Windows?</summary>
 
 - **macOS**: yes. This is the only supported system. It needs Google Chrome.
@@ -233,11 +173,115 @@ To change the time: `schtasks /change /tn cibus-budget /st 09:30`.
 </details>
 
 <details>
+<summary>Where are my username and password? How do I change them?</summary>
+
+| what | where it is saved | how to change |
+|---|---|---|
+| username | `~/.cibus-budget/config.toml` | `cibus-budget config set user NEW_NAME` |
+| password | macOS **Keychain** (Keychain Access app, search `cibus-budget`). Never in a plain file. | `cibus-budget password` |
+| settings (time, max per day...) | `~/.cibus-budget/config.toml` | `cibus-budget config set KEY VALUE`, or edit the file |
+| login session | `~/.cibus-budget/token` and `browser-profile/` | `cibus-budget login` |
+| daily job log | `~/.cibus-budget/run.log` | |
+
+`cibus-budget config show` prints all of this, with the current values.
+
+- Wrong password? Run `cibus-budget password`, then `cibus-budget check` to test.
+- Changed the username? Also run `cibus-budget password`, because the Keychain item belongs to the username.
+
+</details>
+
+<details>
+<summary>Does it send my data anywhere?</summary>
+
+No. It talks only to Pluxee (`consumers.pluxee.co.il` and `api.consumers.pluxee.co.il`), the same
+servers the Cibus website uses. Your password goes only into the Pluxee login form. There is no
+telemetry and no other server. The one optional exception is `--via teams`, which posts the status
+text (not your password or token) to the webhook you set.
+
+</details>
+
+<details>
 <summary>How does login work?</summary>
 
 - `login` opens Chrome with a saved profile. You enter the OTP.
 - The site token lasts 24 hours. When it expires, `check` logs in again by itself, headless, with your saved username and password.
 - A "remember this device" cookie (about 30 days) skips the OTP. When it expires, the automatic login fails and you get a "Cibus login needed" notification. Run `cibus-budget login` again.
+
+</details>
+
+<details>
+<summary>I got no notification</summary>
+
+Most often there is nothing to show: by default you are notified only when you need 50 NIS/day or
+more (see [Notifications](#notifications)). Test it with:
+
+```bash
+cibus-budget check --simulate critical --notify --notify-threshold 0
+```
+
+If that shows nothing either:
+
+- Banners come from **Script Editor**. In System Settings → Notifications, allow it.
+- Turn off Focus / Do Not Disturb, or allow Script Editor in it.
+- Try `cibus-budget config set notify_style popup`. A popup does not depend on notification settings.
+- Check the log: `~/.cibus-budget/run.log`.
+
+If the check cannot read your balance, you get a "Check failed" or "Cibus login needed" notification
+instead (see [How does login work?](#qa)).
+
+</details>
+
+<details>
+<summary>How are days left counted?</summary>
+
+Today counts, if it is a working day. Working days are `workdays` (default Sunday to Thursday),
+minus Purim and Hanukkah (on by default) and, if you turn it on, official Israeli holidays
+(`skip_holidays`). Add single dates with `off_dates`. Run `cibus-budget config show` to see your
+values.
+
+Need per day = balance ÷ days left. That number decides the level.
+
+</details>
+
+<details>
+<summary>How do I change the daily time?</summary>
+
+```bash
+cibus-budget config set time 08:45    # or: cibus-budget schedule-install --time 08:45
+cibus-budget schedule-remove          # stop reminders
+```
+
+That updates the daily job right away. `workdays` works the same way. The job is a `launchd` agent:
+`~/Library/LaunchAgents/com.cibus-budget.daily.plist`. If the laptop is asleep at that time, it runs
+when the laptop wakes up. If the laptop is off all day, that day is skipped.
+
+</details>
+
+<details>
+<summary>How do I update?</summary>
+
+```bash
+uv tool upgrade cibus-budget
+```
+
+Your settings, password, login session and daily job are kept. If the daily job ever stops
+working after an update, run `cibus-budget schedule-install` to rewrite it.
+
+</details>
+
+<details>
+<summary>How do I delete it?</summary>
+
+```bash
+cibus-budget uninstall --purge
+uv tool uninstall cibus-budget
+```
+
+The first command removes the daily job, deletes `~/.cibus-budget` (settings, login session, browser
+profile, log) and deletes the password from the macOS Keychain. The second removes the program.
+
+Without `--purge`, `uninstall` only removes the daily job and keeps your data, which is useful if you
+plan to reinstall.
 
 </details>
 
