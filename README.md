@@ -9,17 +9,22 @@ macOS command-line tool that warns you before your Cibus (Pluxee Israel) meal bu
 DANGER: 600 left, 4d. Need 150/d (max 100). 200 will be lost. SPEND NOW!
 ```
 
+| level | notification |
+|---|---|
+| 🟢 ok | <img src="docs/images/banner-ok.png" alt="ok notification" width="380"> |
+| 🟡 light | <img src="docs/images/banner-light.png" alt="light warning notification" width="380"> |
+| 🟠 strong | <img src="docs/images/popup-strong.png" alt="strong warning popup" width="380"> |
+| 🔴 danger | <img src="docs/images/popup-danger.png" alt="danger popup" width="380"> |
+
 ## Why
 
-Your Cibus budget has a daily maximum, and the unused part is lost at the end of the month.
-`cibus-budget` compares your remaining balance with the working days left this month. When you are
-getting close to leaving budget unused, it shows an OS notification while you can still spend it in time.
+Cibus budget has daily max. Unused part lost at month end. `cibus-budget` compares balance left with
+working days left. Budget at risk: OS notification pops up while still time to spend.
 
 > [!NOTE]
-> There is no official Cibus API. The tool uses the internal API of the Pluxee web app, which can
-> change without notice.
+> No official Cibus API. Tool uses internal API of Pluxee web app. Can change without notice.
 
-Not for you if you are on Linux or Windows: only macOS is supported (see the [Q&A](#qa)).
+Not for you if Linux or Windows: macOS only (see [Q&A](#qa)).
 
 ## Installation
 
