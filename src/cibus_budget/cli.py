@@ -6,7 +6,6 @@ import shutil
 import subprocess
 from datetime import date
 from pathlib import Path
-from typing import Optional
 
 import typer
 
@@ -44,7 +43,7 @@ def check(
                                        envvar="CIBUS_SKIP_HANUKKAH", help="Skip the 8 days of Hanukkah"),
     off_dates: str = typer.Option(config.DEFAULTS["off_dates"], envvar="CIBUS_OFF_DATES", help="Extra days off: YYYY-MM-DD,YYYY-MM-DD"),
     include_today: bool = typer.Option(True, "--include-today/--exclude-today"),
-    balance: Optional[float] = typer.Option(None, help="Skip fetch, use this balance (testing)"),
+    balance: float | None = typer.Option(None, help="Skip fetch, use this balance (testing)"),
     as_json: bool = typer.Option(False, "--json"),
     debug: bool = typer.Option(False, help="Print raw budget fields"),
     notify: bool = typer.Option(False, "--notify", help="Send result as notification"),
@@ -55,7 +54,7 @@ def check(
                               help="hybrid (banner for ok/light, sticky popup for strong/danger) | native | popup"),
     light: float = typer.Option(config.DEFAULTS["light"], envvar="CIBUS_LIGHT", help="Light warning when need/day >= this"),
     strong: float = typer.Option(config.DEFAULTS["strong"], envvar="CIBUS_STRONG", help="Strong warning when need/day >= this"),
-    simulate: Optional[str] = typer.Option(None, help="Test: fake balance for level ok|light|strong|danger"),
+    simulate: str | None = typer.Option(None, help="Test: fake balance for level ok|light|strong|danger"),
     force: bool = typer.Option(False, "--force", help="With --notify: also on a non-working day"),
 ):
     """Print short status. Exit 1 if danger."""
@@ -123,17 +122,17 @@ def _install_schedule() -> str:
         return schedule.install()
     except schedule.ScheduleError as e:
         typer.echo(str(e), err=True)
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
 
 
 @app.command("schedule-install")
 def schedule_install(
-    time: Optional[str] = typer.Option(None, help="HH:MM local time"),
-    workdays: Optional[str] = typer.Option(None),
-    skip_holidays: Optional[bool] = typer.Option(None, "--skip-holidays/--no-skip-holidays"),
-    notify_threshold: Optional[str] = typer.Option(None, "--notify-threshold",
+    time: str | None = typer.Option(None, help="HH:MM local time"),
+    workdays: str | None = typer.Option(None),
+    skip_holidays: bool | None = typer.Option(None, "--skip-holidays/--no-skip-holidays"),
+    notify_threshold: str | None = typer.Option(None, "--notify-threshold",
                                                    help="NIS/day you must need before notifying, or 'always'"),
-    via: Optional[str] = typer.Option(None, "--via"),
+    via: str | None = typer.Option(None, "--via"),
     run_now: bool = typer.Option(True, "--run-now/--no-run-now", help="Fetch the balance right after installing"),
 ):
     """Install/update the daily macOS job. Given options are saved to config.toml."""
@@ -144,7 +143,7 @@ def schedule_install(
         thr = config.coerce("notify_threshold", notify_threshold) if notify_threshold is not None else None
     except ValueError as e:
         typer.echo(str(e), err=True)
-        raise typer.Exit(2)
+        raise typer.Exit(2) from None
     config.update(time=time, workdays=workdays, skip_holidays=skip_holidays,
                   notify_threshold=thr, via=via)
     typer.echo("installed: " + _install_schedule())
@@ -249,7 +248,7 @@ def config_set(key: str, value: str):
         v = config.coerce(key, value)
     except ValueError as e:
         typer.echo(str(e), err=True)
-        raise typer.Exit(2)
+        raise typer.Exit(2) from None
     config.update(**{key: v})
     typer.echo(f"{key} = {v}")
     if key in ("time", "workdays") and schedule.is_installed():

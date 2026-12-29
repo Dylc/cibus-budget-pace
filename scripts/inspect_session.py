@@ -1,5 +1,6 @@
 """List cookie names/domains + localStorage keys from the saved login profile. No values printed."""
 from pathlib import Path
+
 from playwright.sync_api import sync_playwright
 
 profile = Path.home() / ".cibus-budget" / "browser-profile"

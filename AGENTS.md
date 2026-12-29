@@ -11,7 +11,8 @@ A daily `launchd` job runs it and shows a notification. Python 3.11+, installed 
 ## Commands
 
     python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-    .venv/bin/pytest                       # unit tests (calc + config only)
+    .venv/bin/pytest                       # unit tests
+    .venv/bin/ruff check src tests scripts # lint (config in pyproject.toml)
     .venv/bin/cibus-budget check --balance 60            # no network
     .venv/bin/cibus-budget check --simulate danger --notify --notify-threshold 0
 

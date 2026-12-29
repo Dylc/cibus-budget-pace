@@ -1,5 +1,8 @@
 from datetime import date
 
+import pytest
+
+from cibus_budget import config
 from cibus_budget.calc import compute, off_days, parse_workdays, working_days_left
 
 SUN_THU = parse_workdays("sun,mon,tue,wed,thu")
@@ -40,7 +43,9 @@ def test_danger_flags():
 
 
 def test_levels():
-    lv = lambda b: compute(b, 4, 100).level  # need = b/4
+    def lv(b):
+        return compute(b, 4, 100).level  # need = b/4
+
     assert lv(100) == "ok"        # 25/d
     assert lv(200) == "light"     # 50/d
     assert lv(320) == "strong"    # 80/d
@@ -63,15 +68,8 @@ def test_config_roundtrip(tmp_path, monkeypatch):
 
 
 def test_notify_threshold_always():
-    from cibus_budget import config
-
     assert config.coerce("notify_threshold", "always") == 0
     assert config.coerce("notify_threshold", "80") == 80
-
-
-import pytest
-
-from cibus_budget import config
 
 
 @pytest.mark.parametrize("key,raw,want", [
