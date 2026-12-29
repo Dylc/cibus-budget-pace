@@ -5,10 +5,6 @@ macOS command-line tool that warns you before your Cibus (Pluxee Israel) meal bu
 ![platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey)
 ![python: 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 
-```text
-DANGER: 600 left, 4d. Need 150/d (max 100). 200 will be lost. SPEND NOW!
-```
-
 | level | notification |
 |---|---|
 | 🟢 ok | <img src="docs/images/banner-ok.png" alt="ok notification" width="380"> |
@@ -28,15 +24,10 @@ Not for you if Linux or Windows: macOS only (see [Q&A](#qa)).
 
 ## Installation
 
-Needs macOS, Google Chrome and `uv`.
-
 ```bash
 uv tool install git+https://github.com/Dylc/cibus-budget.git
 cibus-budget setup    # guided, takes about 2 minutes
 ```
-
-`setup` asks for your username, password and preferences, opens Chrome for the one-time login
-(including the OTP), and installs the daily job. It is safe to run again.
 
 ## Quick start
 
@@ -46,18 +37,7 @@ Check your budget now:
 cibus-budget check
 ```
 
-```text
-OK: 240 left, 12d. Need 20/d (max 100).
-```
-
-The exit code is `1` when you are in danger, `0` otherwise. Try a notification without touching real data:
-
-```bash
-cibus-budget check --simulate danger --notify --notify-threshold 0
-```
-
-After `setup`, the daily job runs `check --notify` at your chosen time and stays silent on days that
-are not working days.
+<img src="docs/images/banner-ok.png" alt="ok notification" width="380">
 
 ## Commands
 
