@@ -1,7 +1,12 @@
 # cibus-budget
 
-Checks your remaining Cibus (Pluxee) budget against the working days left this month
-and warns you if you won't be able to spend it all.
+## Is this for you?
+
+Your Cibus (Pluxee) budget has a daily maximum, and the unused part is lost at the end of the month.
+If you don't want to finish the month with money you could have spent, this app is for you.
+
+It checks your remaining budget against the working days left this month. When you are getting
+close to leaving budget unused, you get an OS notification, so you can still spend it in time.
 
     DANGER: 600 left, 4d. Need 150/d (max 100). 200 will be lost. SPEND NOW!
 
@@ -14,8 +19,8 @@ Needs Google Chrome.
     cibus-budget setup                                # guided, takes ~2 minutes
 
 `setup` asks for your Cibus username and password, daily time, max per day, working days and
-and which holidays to skip. Then it opens Chrome so you can log in and enter the OTP code, runs a test check
-and installs the daily reminder. Safe to re-run any time.
+and which holidays to skip. Then it opens Chrome so you can log in and enter the OTP code, installs the daily reminder
+and shows your current state right away (always, even if all is fine or it's a day off). Safe to re-run any time.
 
 Update: `uv tool upgrade cibus-budget`. Remove: `cibus-budget uninstall --purge && uv tool uninstall cibus-budget`.
 
@@ -99,8 +104,9 @@ Set with `config set KEY VALUE`. Each one can also be an env var or a `check` op
 | `time` | `CIBUS_TIME` | 10:30 | Daily reminder time. |
 | `light` | `CIBUS_LIGHT` / `--light` | 50 | Light warning when you need >= this per day. |
 | `strong` | `CIBUS_STRONG` / `--strong` | 80 | Strong warning when you need >= this per day. |
-| `min_level` | `CIBUS_MIN_LEVEL` / `--min-level` | ok | Notify only at this level or worse (`ok`, `light`, `strong`, `danger`). |
+| `notify_threshold` | `CIBUS_NOTIFY_THRESHOLD` / `--notify-threshold` | 50 | Notify only when you need to spend at least this many NIS per day. `always` (or 0) = notify every working day, even when all is fine. Danger always notifies. |
 | `via` | `CIBUS_NOTIFY_VIA` / `--via` | mac | `mac` or `teams` (needs `CIBUS_TEAMS_WEBHOOK`). |
+| `notify_style` | `CIBUS_NOTIFY_STYLE` / `--style` | hybrid | `hybrid` = normal banner for ok/light, sticky colored popup for strong/danger. `native` = banners only. `popup` = popups only. |
 | `user` | `CIBUS_USER` | | Cibus username. |
 
 Order of priority: command option > env var > `.env` file > `config.toml` > default.
@@ -115,24 +121,50 @@ Example: count Purim and Hanukkah as normal days, but skip official holidays:
     cibus-budget config set skip_hanukkah false
     cibus-budget config set skip_holidays true
 
-## Levels
+## Notifications (macOS)
 
-Based on how much you need to spend per day to use up the budget.
+Regular macOS notifications, top-right corner:
 
-| level | need per day | notification (macOS popup, top-right) |
-|---|---|---|
-| 🟢 ok | under 50 | Green, stays until you click OK. |
-| 🟡 light | 50 or more | Yellow, stays until you click OK. |
-| 🟠 strong | 80 or more | Orange, stays until you click OK. |
-| 🔴 danger | max per day or more | Red, stays until you click OK. |
+    🟡 Cibus · Heads up
+    ₪240 left · 4 working days
+    Spend about ₪60/day to use it all (max ₪100).
 
-Test: `cibus-budget check --simulate danger --notify`.
+| level | need per day | title | sound |
+|---|---|---|---|
+| 🟢 ok | under 50 | All good | none |
+| 🟡 light | 50 or more | Heads up | Tink |
+| 🟠 strong | 80 or more | Warning | Sosumi |
+| 🔴 danger | max per day or more | Spend now! | Basso |
+
+By default nothing is shown while everything is fine (need under 50 NIS/day).
+Always notify: `cibus-budget config set notify_threshold always`.
+Notify only from a higher level: `cibus-budget config set notify_threshold 80`.
+Danger always notifies.
+
+**Warning and danger stay until you close them** (default `hybrid` style). Ok and light use a normal
+banner. Strong and danger open a colored window in the top-right corner (sand, terracotta, brick red)
+that stays until you click OK. A popup you ignored is replaced by the next one, so they don't pile up.
+
+Want every notification to stay? Use `config set notify_style popup`, or keep `native` and set
+System Settings → Notifications → **Script Editor** to **Alerts**. Fonts and colors of banners are set by macOS.
+
+Test any level: `cibus-budget check --simulate ok|light|strong|danger --notify --notify-threshold 0`
 
 ## How login works
 
 - `login` opens Chrome with a saved profile. You enter the OTP.
 - The site token lasts 24 hours. When it expires, `check` logs in again by itself, headless, with your saved username and password.
 - A "remember this device" cookie (about 30 days) skips the OTP. When it expires, the automatic login fails. Run `cibus-budget login` again.
+
+## Q&A
+
+**Does this work on Linux? Mac? Windows?**
+
+- **macOS**: yes. This is the only supported system. It needs Google Chrome.
+- **Linux**: not yet. There is no desktop notification and no `setup`, and the password is kept in the macOS Keychain. You can still run `check` yourself with cron and get the result in Teams. See the Linux notes under "Change the daily time".
+- **Windows**: not yet, and untested. The same manual Task Scheduler + Teams route is described there.
+
+Linux and Windows support is on the roadmap below.
 
 ## Development
 
