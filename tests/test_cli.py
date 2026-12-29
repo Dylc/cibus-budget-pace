@@ -33,20 +33,20 @@ def test_json_ok():
     r = run("--balance", "60", "--json", "--workdays", "sun", "--exclude-today")
     assert r.exit_code == 0
     d = json.loads(r.stdout)
-    assert d["level"] == "ok" and d["danger"] is False and d["days_left"] == 4
+    assert d["level"] == "info" and d["critical"] is False and d["days_left"] == 4
     assert d["needed_per_day"] == 15
 
 
-def test_danger_exit_code_1():
+def test_critical_exit_code_1():
     r = run("--balance", "600", "--json", "--workdays", "sun", "--exclude-today")
     assert r.exit_code == 1
     d = json.loads(r.stdout)
-    assert d["danger"] is True and d["leftover"] == 200
+    assert d["critical"] is True and d["leftover"] == 200
 
 
 def test_text_output():
     r = run("--balance", "60", "--workdays", "sun", "--exclude-today")
-    assert r.stdout.strip() == "OK: 60 left, 4d. Need 15/d (max 100)."
+    assert r.stdout.strip() == "INFO: 60 left, 4d. Need 15/d (max 100)."
 
 
 def test_off_dates_reduce_days():
@@ -77,7 +77,7 @@ def test_notify_mac_called(monkeypatch):
     monkeypatch.setattr(cli.notifier, "notify_popup", lambda res: calls.append(("popup", res.level)))
     run("--balance", "60", "--workdays", "sun", "--notify", "--notify-threshold", "0")
     run("--balance", "600", "--workdays", "sun", "--notify")
-    assert calls == [("banner", "ok"), ("popup", "danger")]
+    assert calls == [("banner", "info"), ("popup", "critical")]
 
 
 def test_notify_below_threshold_is_silent(monkeypatch):
@@ -162,3 +162,18 @@ def test_notify_run_retries_network(monkeypatch):
     run("--workdays", "sun")
     run("--workdays", "sun", "--notify")
     assert seen == [False, True]
+
+
+def test_simulate_accepts_old_names():
+    r = run("--simulate", "danger", "--json", "--workdays", "sun,mon,tue,wed,thu,fri,sat")
+    assert r.exit_code == 1 and json.loads(r.stdout)["level"] == "critical"
+
+
+def test_old_option_names_still_work():
+    r = run("--balance", "60", "--json", "--workdays", "sun", "--exclude-today", "--light", "10")
+    assert json.loads(r.stdout)["level"] == "notice"  # 15/d >= 10
+
+
+def test_critical_option():
+    r = run("--balance", "60", "--json", "--workdays", "sun", "--exclude-today", "--critical", "15")
+    assert r.exit_code == 1 and json.loads(r.stdout)["level"] == "critical"

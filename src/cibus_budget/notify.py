@@ -42,12 +42,12 @@ def mac_notify(text: str, title: str = "Cibus budget", sound: str | None = None,
 
 
 _TITLES = {
-    "ok": "🟢 Cibus · All good",
-    "light": "🟡 Cibus · Heads up",
-    "strong": "🟠 Cibus · Warning",
-    "danger": "🔴 Cibus · Spend now!",
+    "info": "🟢 Cibus · All good",
+    "notice": "🟡 Cibus · Heads up",
+    "warning": "🟠 Cibus · Warning",
+    "critical": "🔴 Cibus · Spend now!",
 }
-_SOUNDS = {"ok": None, "light": "Tink", "strong": "Sosumi", "danger": "Basso"}
+_SOUNDS = {"info": None, "notice": "Tink", "warning": "Sosumi", "critical": "Basso"}
 
 
 def format_result(r) -> tuple[str, str, str]:
@@ -58,12 +58,14 @@ def format_result(r) -> tuple[str, str, str]:
     if r.days_left == 0:
         body = "No working days left this month." + (
             f" ₪{r.balance:.0f} will be lost." if r.balance > 0 else "")
-    elif r.level == "danger":
+    elif r.level == "critical":
         body = (f"You need {need}/day but your max is {mx}. ₪{r.leftover:.0f} will be lost."
-                if r.leftover > 0 else f"You need {need}/day, your full max. Spend it all, every day.")
-    elif r.level == "strong":
+                if r.leftover > 0 else
+                f"You need {need}/day, your full max. Spend it all, every day." if r.needed_per_day >= r.max_per_day else
+                f"You need {need}/day of your {mx} max. Spend it today.")
+    elif r.level == "warning":
         body = f"You need {need}/day of your {mx} max. Almost no slack left."
-    elif r.level == "light":
+    elif r.level == "notice":
         body = f"Spend about {need}/day to use it all (max {mx})."
     else:
         body = f"You're on track: about {need}/day (max {mx})."
@@ -88,7 +90,7 @@ def mac_alert(text: str, title: str, style: str, sound: str | None = None) -> No
         check=True, capture_output=True)  # no timeout: waits for click
 
 
-_ALERT_STYLE = {"ok": "informational", "light": "informational", "strong": "warning", "danger": "critical"}
+_ALERT_STYLE = {"info": "informational", "notice": "informational", "warning": "warning", "critical": "critical"}
 
 
 def _pidfile():
@@ -129,9 +131,9 @@ FAILURE_TITLE = "🔴 Cibus · Check failed"
 def notify_failure(text: str, sticky: bool = True) -> None:
     """The daily check could not read the balance. Say so, or the user just stops getting warnings."""
     if sticky:
-        _popup("danger", text, FAILURE_TITLE)
+        _popup("critical", text, FAILURE_TITLE)
     else:
-        mac_notify(text, FAILURE_TITLE, _SOUNDS["danger"])
+        mac_notify(text, FAILURE_TITLE, _SOUNDS["critical"])
 
 
 # ---- custom top-right popup (JXA/AppKit, no extra deps) ----
@@ -184,10 +186,10 @@ function run(argv) {
 
 # level -> (r, g, b, dark text)
 _COLORS = {
-    "ok": (0.36, 0.54, 0.42, False),      # sage green
-    "light": (0.89, 0.72, 0.31, True),    # warm sand / mustard (dark text)
-    "strong": (0.96, 0.75, 0.55, True),   # soft peach (dark text)
-    "danger": (0.93, 0.62, 0.59, True),   # soft coral (dark text)
+    "info": (0.74, 0.85, 0.76, True),     # soft sage (dark text)
+    "notice": (0.96, 0.87, 0.62, True),   # soft sand (dark text)
+    "warning": (0.96, 0.75, 0.55, True),   # soft peach (dark text)
+    "critical": (0.93, 0.62, 0.59, True),   # soft coral (dark text)
 }
 
 

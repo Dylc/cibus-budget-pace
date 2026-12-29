@@ -36,23 +36,23 @@ def test_off_reduces_days():
     assert working_days_left(date(2026, 12, 1), SUN_THU, off=off) == 23 - 5
 
 
-def test_danger_flags():
-    assert compute(500, 4, 100).danger
+def test_critical_flags():
+    assert compute(500, 4, 100).critical
     assert compute(500, 4, 100).leftover == 100
-    assert not compute(399, 4, 100).danger
+    assert not compute(399, 4, 100).critical
 
 
 def test_levels():
     def lv(b):
         return compute(b, 4, 100).level  # need = b/4
 
-    assert lv(100) == "ok"        # 25/d
-    assert lv(200) == "light"     # 50/d
-    assert lv(320) == "strong"    # 80/d
-    assert lv(400) == "danger"    # 100/d
-    assert lv(401) == "danger"
-    assert compute(50, 0, 100).level == "danger"  # no days left, money left
-    assert compute(0, 0, 100).level == "ok"
+    assert lv(100) == "info"        # 25/d
+    assert lv(200) == "notice"     # 50/d
+    assert lv(320) == "warning"    # 80/d
+    assert lv(400) == "critical"    # 100/d
+    assert lv(401) == "critical"
+    assert compute(50, 0, 100).level == "critical"  # no days left, money left
+    assert compute(0, 0, 100).level == "info"
 
 
 def test_config_roundtrip(tmp_path, monkeypatch):
@@ -101,3 +101,19 @@ def test_build_plist():
     assert p["StartCalendarInterval"] == [{"Weekday": 4, "Hour": 8, "Minute": 45},   # thu (launchd: 0 = Sunday)
                                           {"Weekday": 0, "Hour": 8, "Minute": 45}]
     assert p["StandardOutPath"] == "/h/run.log"
+
+
+def test_custom_cutoffs():
+    assert compute(180, 4, 100, notice=30, warning=45).level == "warning"   # 45/d
+    assert compute(120, 4, 100, notice=30, warning=45).level == "notice"    # 30/d
+    assert compute(119, 4, 100, notice=30, warning=45).level == "info"
+
+
+def test_critical_cutoff_below_max():
+    assert compute(280, 4, 100, critical=70).level == "critical"   # 70/d
+    assert compute(276, 4, 100, critical=70).level == "notice"     # 69/d, below critical 70
+    assert compute(280, 4, 100, critical=70).leftover == 0
+
+
+def test_critical_cutoff_above_max_is_capped():
+    assert compute(400, 4, 100, critical=500).level == "critical"

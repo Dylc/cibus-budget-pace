@@ -96,3 +96,15 @@ def test_keychain_get_parses(monkeypatch, stderr, want):
 def test_keychain_get_missing(monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: Run(44))
     assert config.keychain_get("u") is None
+
+
+def test_legacy_keys_are_renamed_on_load(tmp_path, monkeypatch):
+    f = tmp_path / "config.toml"
+    f.write_text("light = 40\nstrong = 70\n")
+    monkeypatch.setattr(config, "FILE", f)
+    assert config.load() == {"notice": 40, "warning": 70}
+
+
+def test_coerce_accepts_legacy_key():
+    assert config.coerce("light", "40") == 40
+    assert config.coerce("critical", "0") == 0

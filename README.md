@@ -7,10 +7,10 @@ macOS command-line tool that warns you before your Cibus (Pluxee Israel) meal bu
 
 | level | notification |
 |---|---|
-| 🟢 ok | <img src="docs/images/banner-ok.png" alt="ok notification" width="380"> |
-| 🟡 light | <img src="docs/images/banner-light.png" alt="light warning notification" width="380"> |
-| 🟠 strong | <img src="docs/images/popup-strong.png" alt="strong warning popup" width="380"> |
-| 🔴 danger | <img src="docs/images/popup-danger.png" alt="danger popup" width="380"> |
+| 🟢 info | <img src="docs/images/banner-info.png" alt="info notification" width="380"> |
+| 🟡 notice | <img src="docs/images/banner-notice.png" alt="notice notification" width="380"> |
+| 🟠 warning | <img src="docs/images/popup-warning.png" alt="warning popup" width="380"> |
+| 🔴 critical | <img src="docs/images/popup-critical.png" alt="critical popup" width="380"> |
 
 ## Why
 
@@ -37,7 +37,7 @@ Check your budget now:
 cibus-budget check
 ```
 
-<img src="docs/images/banner-ok.png" alt="ok notification" width="380">
+<img src="docs/images/banner-info.png" alt="info notification" width="380">
 
 ## Commands
 
@@ -65,48 +65,73 @@ variable or a `check` option.
 | `skip_hanukkah` | `CIBUS_SKIP_HANUKKAH` / `--no-skip-hanukkah` | `true` | Don't count the 8 days of Hanukkah. |
 | `off_dates` | `CIBUS_OFF_DATES` / `--off-dates` | empty | Your own days off, e.g. `2026-12-30,2027-01-05`. |
 | `time` | `CIBUS_TIME` | `10:30` | Daily reminder time. |
-| `light` | `CIBUS_LIGHT` / `--light` | `50` | Light warning when you need at least this much per day. |
-| `strong` | `CIBUS_STRONG` / `--strong` | `80` | Strong warning when you need at least this much per day. |
-| `notify_threshold` | `CIBUS_NOTIFY_THRESHOLD` / `--notify-threshold` | `50` | Notify only when you need to spend at least this many NIS per day. `always` (or `0`) notifies every working day, even when all is fine. Danger always notifies. |
+| `notice` | `CIBUS_NOTICE` / `--notice` | `50` | Notice when you need at least this much per day. Old name: `light`. |
+| `warning` | `CIBUS_WARNING` / `--warning` | `80` | Warning when you need at least this much per day. Old name: `strong`. |
+| `critical` | `CIBUS_CRITICAL` / `--critical` | `0` | Critical when you need at least this much per day. `0` = your max per day. |
+| `notify_threshold` | `CIBUS_NOTIFY_THRESHOLD` / `--notify-threshold` | `50` | Notify only when you need to spend at least this many NIS per day. `always` (or `0`) notifies every working day, even when all is fine. Critical always notifies. |
 | `via` | `CIBUS_NOTIFY_VIA` / `--via` | `mac` | `mac` or `teams` (needs `CIBUS_TEAMS_WEBHOOK`). |
-| `notify_style` | `CIBUS_NOTIFY_STYLE` / `--style` | `hybrid` | `hybrid`: banner for ok/light, sticky colored popup for strong/danger. `native`: banners only. `popup`: popups only. |
+| `notify_style` | `CIBUS_NOTIFY_STYLE` / `--style` | `hybrid` | `hybrid`: banner for info/notice, sticky popup for warning/critical. `native`: banners only. `popup`: popups only. See [Notifications](#notifications). |
 | `user` | `CIBUS_USER` | empty | Cibus username. |
 
 Priority, highest first: `check` option, env var, `.env` file, `config.toml`, default.
 
 Other `check` options: `--include-today/--exclude-today`, `--json`, `--balance N` (skip fetching),
-`--simulate ok|light|strong|danger` (test a notification), `--debug`.
+`--simulate info|notice|warning|critical` (test a notification), `--debug`.
 
 On a non-working day (a weekend day, or any day skipped by the settings above) the daily job stays silent.
 
 ## Notifications
 
-Two kinds, both in the top-right corner. Ok and light are normal macOS banners and disappear by
-themselves. Strong and danger are colored popups and stay until you click OK.
+Four levels, by how many NIS per day you must spend to use the whole budget. All cutoffs are
+settings (see [Configuration](#configuration)), for example `cibus-budget config set notice 40` or
+`cibus-budget config set critical 70`. They stay in order, and none counts above your max per day.
+The screenshots below show the default `hybrid` style.
 
-<img src="docs/images/banner-ok.png" alt="ok banner" width="340"> <img src="docs/images/banner-light.png" alt="light banner" width="340">
+<table>
+<tr><th>level</th><th>you need per day</th><th>title</th><th>sound</th></tr>
+<tr><td>🟢 info</td><td>under `notice` (50)</td><td>All good</td><td>none</td></tr>
+<tr><td colspan="4"><img src="docs/images/banner-info.png" alt="info notification" width="380"></td></tr>
+<tr><td>🟡 notice</td><td>`notice` (50) or more</td><td>Heads up</td><td>Tink</td></tr>
+<tr><td colspan="4"><img src="docs/images/banner-notice.png" alt="notice notification" width="380"></td></tr>
+<tr><td>🟠 warning</td><td>`warning` (80) or more</td><td>Warning</td><td>Sosumi</td></tr>
+<tr><td colspan="4"><img src="docs/images/popup-warning.png" alt="warning notification" width="380"></td></tr>
+<tr><td>🔴 critical</td><td>`critical` (your max per day) or more</td><td>Spend now!</td><td>Basso</td></tr>
+<tr><td colspan="4"><img src="docs/images/popup-critical.png" alt="critical notification" width="380"></td></tr>
+</table>
 
-<img src="docs/images/popup-strong.png" alt="strong popup" width="340"> <img src="docs/images/popup-danger.png" alt="danger popup" width="340">
-
-| level | need per day | title | sound |
-|---|---|---|---|
-| 🟢 ok | under 50 | All good | none |
-| 🟡 light | 50 or more | Heads up | Tink |
-| 🟠 strong | 80 or more | Warning | Sosumi |
-| 🔴 danger | max per day or more | Spend now! | Basso |
-
-By default nothing is shown while everything is fine (you need under 50 NIS/day).
+By default nothing is shown while you are at info (you need under 50 NIS/day).
 
 - Always notify: `cibus-budget config set notify_threshold always`.
 - Notify only from a higher level: `cibus-budget config set notify_threshold 80`.
-- Danger always notifies.
+- Critical always notifies.
 
-This is the default `hybrid` style. Ok and light banners vanish after a few seconds. Strong and
-danger open a soft peach or coral window with a white OK button that stays until you click it. An
-ignored popup is replaced by the next one, so they don't pile up.
+### Styles
+
+Set with `cibus-budget config set notify_style STYLE`.
+
+| style | what you get |
+|---|---|
+| `hybrid` (**default**) | info and notice: normal macOS banner that disappears by itself. Warning and critical: popup that stays until you click OK. |
+| `native` | Banners for all levels. |
+| `popup` | Popups for all levels. |
+
+**`hybrid`** (default)
+
+<img src="docs/images/banner-info.png" alt="hybrid info" width="185"> <img src="docs/images/banner-notice.png" alt="hybrid notice" width="185"> <img src="docs/images/popup-warning.png" alt="hybrid warning" width="185"> <img src="docs/images/popup-critical.png" alt="hybrid critical" width="185">
+
+**`native`**
+
+<img src="docs/images/banner-info.png" alt="native info" width="185"> <img src="docs/images/banner-notice.png" alt="native notice" width="185"> <img src="docs/images/banner-warning.png" alt="native warning" width="185"> <img src="docs/images/banner-critical.png" alt="native critical" width="185">
+
+**`popup`**
+
+<img src="docs/images/popup-info.png" alt="popup info" width="185"> <img src="docs/images/popup-notice.png" alt="popup notice" width="185"> <img src="docs/images/popup-warning.png" alt="popup warning" width="185"> <img src="docs/images/popup-critical.png" alt="popup critical" width="185">
+
+Banners disappear after a few seconds. A popup is a soft colored window in the top-right corner with
+a white OK button. An ignored popup is replaced by the next one, so they don't pile up.
 
 > [!TIP]
-> Want every notification to stay? Run `cibus-budget config set notify_style popup`, or keep `native`
+> Want every banner to stay? Run `cibus-budget config set notify_style popup`, or keep `native`
 > and set System Settings → Notifications → **Script Editor** to **Alerts**. Fonts and colors of
 > banners are set by macOS.
 

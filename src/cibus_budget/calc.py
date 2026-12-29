@@ -63,47 +63,50 @@ class Result:
     max_spendable: float
     leftover: float  # money unspent even at max/day
     needed_per_day: float
-    level: str = "ok"  # ok | light | strong | danger
+    level: str = "info"  # info | notice | warning | critical
 
     @property
-    def danger(self) -> bool:
-        return self.level == "danger"
+    def critical(self) -> bool:
+        return self.level == "critical"
 
     def as_dict(self) -> dict:
-        return {**self.__dict__, "danger": self.danger}
+        return {**self.__dict__, "critical": self.critical}
 
     def brief(self) -> str:
         if self.days_left == 0:
             return f"{self.balance:.0f} left, 0 days left. " + (
-                "DANGER: WASTED." if self.balance > 0 else "ok.")
+                "CRITICAL: WASTED." if self.balance > 0 else "info.")
         base = f"{self.balance:.0f} left, {self.days_left}d. Need {self.needed_per_day:.0f}/d (max {self.max_per_day:.0f})."
-        if self.level == "danger":
+        if self.level == "critical":
             lost = f" {self.leftover:.0f} will be lost." if self.leftover > 0 else ""
-            return f"DANGER: {base}{lost} SPEND NOW!"
-        if self.level == "strong":
-            return f"STRONG WARNING: {base} Almost at your daily limit!"
-        if self.level == "light":
-            return f"LIGHT WARNING: {base} Soon you may lose money."
-        return f"OK: {base}"
+            return f"CRITICAL: {base}{lost} SPEND NOW!"
+        if self.level == "warning":
+            return f"WARNING: {base} Almost at your daily limit!"
+        if self.level == "notice":
+            return f"NOTICE: {base} Soon you may lose money."
+        return f"INFO: {base}"
 
 
-LEVELS = ["ok", "light", "strong", "danger"]
+LEVELS = ["info", "notice", "warning", "critical"]
+LEGACY_LEVELS = {"ok": "info", "light": "notice", "strong": "warning", "danger": "critical"}
 
 
 def compute(balance: float, days_left: int, max_per_day: float,
-            light: float = 50, strong: float = 80) -> Result:
-    """Level by needed NIS/day: >=light, >=strong, >=max_per_day (danger)."""
+            notice: float = 50, warning: float = 80, critical: float = 0) -> Result:
+    """Level by needed NIS/day: >=notice, >=warning, >=critical. critical 0 (default) = max_per_day.
+    A cutoff above max_per_day makes no sense (you can't spend more), so it is capped there."""
     max_spendable = days_left * max_per_day
     leftover = max(0.0, balance - max_spendable)
     need = balance / days_left if days_left else 0.0
-    strong = min(strong, max_per_day)
-    light = min(light, strong)
-    if balance > 0 and (days_left == 0 or need >= max_per_day):
-        level = "danger"
-    elif need >= strong:
-        level = "strong"
-    elif need >= light:
-        level = "light"
+    critical = min(critical, max_per_day) if critical else max_per_day
+    warning = min(warning, critical)
+    notice = min(notice, warning)
+    if balance > 0 and (days_left == 0 or need >= critical):
+        level = "critical"
+    elif need >= warning:
+        level = "warning"
+    elif need >= notice:
+        level = "notice"
     else:
-        level = "ok"
+        level = "info"
     return Result(balance, days_left, max_per_day, max_spendable, leftover, need, level)

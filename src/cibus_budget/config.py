@@ -23,8 +23,9 @@ DEFAULTS: dict = {
     "skip_hanukkah": True,
     "off_dates": "",
     "time": "10:30",
-    "light": 50,
-    "strong": 80,
+    "notice": 50,    # need/day (NIS) from which you get a notice
+    "warning": 80,
+    "critical": 0,   # 0 = your max per day
     "notify_threshold": 50,  # notify only if you need >= this NIS/day. 0 = always
     "via": "mac",
     "notify_style": "hybrid",  # hybrid | native | popup
@@ -32,16 +33,24 @@ DEFAULTS: dict = {
 ENV_MAP = {
     "user": "CIBUS_USER", "max_per_day": "CIBUS_MAX_PER_DAY", "workdays": "CIBUS_WORKDAYS",
     "skip_holidays": "CIBUS_SKIP_HOLIDAYS", "skip_purim": "CIBUS_SKIP_PURIM",
-    "skip_hanukkah": "CIBUS_SKIP_HANUKKAH", "off_dates": "CIBUS_OFF_DATES", "time": "CIBUS_TIME", "light": "CIBUS_LIGHT",
-    "strong": "CIBUS_STRONG", "notify_threshold": "CIBUS_NOTIFY_THRESHOLD", "via": "CIBUS_NOTIFY_VIA",
+    "skip_hanukkah": "CIBUS_SKIP_HANUKKAH", "off_dates": "CIBUS_OFF_DATES", "time": "CIBUS_TIME", "notice": "CIBUS_NOTICE",
+    "warning": "CIBUS_WARNING", "critical": "CIBUS_CRITICAL", "notify_threshold": "CIBUS_NOTIFY_THRESHOLD", "via": "CIBUS_NOTIFY_VIA",
     "notify_style": "CIBUS_NOTIFY_STYLE",
 }
+
+
+LEGACY_KEYS = {"light": "notice", "strong": "warning"}  # old names, still read from config.toml
 
 
 def load() -> dict:
     if not FILE.exists():
         return {}
-    return tomllib.loads(FILE.read_text())
+    cfg = tomllib.loads(FILE.read_text())
+    for old, new in LEGACY_KEYS.items():
+        if old in cfg:
+            cfg.setdefault(new, cfg[old])
+            del cfg[old]
+    return cfg
 
 
 def write_private(path: Path, text: str) -> None:
@@ -83,6 +92,7 @@ def _norm_time(raw: str) -> str:
 
 def coerce(key: str, raw: str):
     """Parse and validate a setting. Raises ValueError with a short message."""
+    key = LEGACY_KEYS.get(key, key)
     if key not in ENV_MAP:
         raise ValueError(f"unknown key {key!r}; valid: {', '.join(ENV_MAP)}")
     raw = raw.strip()

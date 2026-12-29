@@ -11,7 +11,7 @@ import typer
 
 from . import config, fetch, schedule
 from . import notify as notifier
-from .calc import LEVELS, compute, is_working_day, off_days, parse_workdays, working_days_left
+from .calc import LEGACY_LEVELS, LEVELS, compute, is_working_day, off_days, parse_workdays, working_days_left
 
 app = typer.Typer(add_completion=False, help="Cibus budget vs working days left.")
 config_app = typer.Typer(help="Show or change settings.")
@@ -51,20 +51,25 @@ def check(
     notify_threshold: float = typer.Option(config.DEFAULTS["notify_threshold"], "--notify-threshold", envvar="CIBUS_NOTIFY_THRESHOLD",
                                            help="With --notify: notify only if you need >= this NIS/day (0 = always)"),
     style: str = typer.Option(config.DEFAULTS["notify_style"], "--style", envvar="CIBUS_NOTIFY_STYLE",
-                              help="hybrid (banner for ok/light, sticky popup for strong/danger) | native | popup"),
-    light: float = typer.Option(config.DEFAULTS["light"], envvar="CIBUS_LIGHT", help="Light warning when need/day >= this"),
-    strong: float = typer.Option(config.DEFAULTS["strong"], envvar="CIBUS_STRONG", help="Strong warning when need/day >= this"),
-    simulate: str | None = typer.Option(None, help="Test: fake balance for level ok|light|strong|danger"),
+                              help="hybrid (banner for info/notice, sticky popup for warning/critical) | native | popup"),
+    notice: float = typer.Option(config.DEFAULTS["notice"], "--notice", "--light", envvar=["CIBUS_NOTICE", "CIBUS_LIGHT"],
+                                 help="Notice when need/day >= this"),
+    warning: float = typer.Option(config.DEFAULTS["warning"], "--warning", "--strong", envvar=["CIBUS_WARNING", "CIBUS_STRONG"],
+                                  help="Warning when need/day >= this"),
+    critical: float = typer.Option(config.DEFAULTS["critical"], "--critical", envvar="CIBUS_CRITICAL",
+                                   help="Critical when need/day >= this (0 = your max per day)"),
+    simulate: str | None = typer.Option(None, help="Test: fake balance for level info|notice|warning|critical"),
     force: bool = typer.Option(False, "--force", help="With --notify: also on a non-working day"),
 ):
-    """Print short status. Exit 1 if danger."""
+    """Print short status. Exit 1 if critical."""
     wd = parse_workdays(workdays)
     off = off_days(date.today().year, skip_holidays, skip_purim, skip_hanukkah, off_dates)
     if simulate and balance is None:
+        simulate = LEGACY_LEVELS.get(simulate, simulate)
         if simulate not in LEVELS:
-            typer.echo("--simulate must be ok|light|strong|danger", err=True)
+            typer.echo("--simulate must be info|notice|warning|critical", err=True)
             raise typer.Exit(2)
-        need = {"ok": 0.3, "light": 0.6, "strong": 0.9, "danger": 1.5}[simulate] * max_per_day
+        need = {"info": 0.3, "notice": 0.6, "warning": 0.9, "critical": 1.5}[simulate] * max_per_day
         balance = round(need * max(1, working_days_left(date.today(), wd, include_today, off)))
     if notify and not simulate and not force and not is_working_day(date.today(), wd, off):
         raise typer.Exit(0)  # scheduled run on a non-working day: stay silent
@@ -76,12 +81,12 @@ def check(
                 _notify_failure(e, via, style)
             raise
     days = working_days_left(date.today(), wd, include_today, off)
-    r = compute(balance, days, max_per_day, light, strong)
+    r = compute(balance, days, max_per_day, notice, warning, critical)
     msg = r.brief()
     typer.echo(json.dumps(r.as_dict()) if as_json else msg)
-    if notify and (r.level == "danger" or r.needed_per_day >= notify_threshold):
+    if notify and (r.level == "critical" or r.needed_per_day >= notify_threshold):
         if via == "mac":
-            sticky = style == "popup" or (style == "hybrid" and r.level in ("strong", "danger"))
+            sticky = style == "popup" or (style == "hybrid" and r.level in ("warning", "critical"))
             notifier.notify_popup(r) if sticky else notifier.notify_mac(r)
         elif via == "teams":
             hook = os.getenv("CIBUS_TEAMS_WEBHOOK")
@@ -92,7 +97,7 @@ def check(
         else:
             typer.echo(f"unknown --via {via}; use mac|teams", err=True)
             raise typer.Exit(2)
-    raise typer.Exit(1 if r.danger else 0)
+    raise typer.Exit(1 if r.critical else 0)
 
 
 def _failure_text(e: BaseException) -> str:
@@ -190,7 +195,7 @@ def setup(
     always = typer.confirm("Notify every working day, even when all is fine?",
                            default=cfg["notify_threshold"] == 0)
     thr = 0 if always else float(typer.prompt(
-        "Notify only when you must spend at least this many NIS per day (50 = light warning)",
+        "Notify only when you must spend at least this many NIS per day (50 = notice)",
         default=cfg["notify_threshold"] or 50))
     cfg["notify_threshold"] = int(thr) if float(thr).is_integer() else thr
     both = typer.confirm("Skip Purim and Hanukkah days?", default=cfg["skip_purim"] and cfg["skip_hanukkah"])
@@ -244,6 +249,7 @@ def config_show():
 @config_app.command("set")
 def config_set(key: str, value: str):
     """Change a setting. Changing time/workdays also updates the daily job."""
+    key = config.LEGACY_KEYS.get(key, key)
     try:
         v = config.coerce(key, value)
     except ValueError as e:

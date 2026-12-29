@@ -14,7 +14,7 @@ A daily `launchd` job runs it and shows a notification. Python 3.11+, installed 
     .venv/bin/pytest                       # unit tests
     .venv/bin/ruff check src tests scripts # lint (config in pyproject.toml)
     .venv/bin/cibus-budget check --balance 60            # no network
-    .venv/bin/cibus-budget check --simulate danger --notify --notify-threshold 0
+    .venv/bin/cibus-budget check --simulate critical --notify --notify-threshold 0
 
 ## Layout
 
@@ -43,10 +43,12 @@ A daily `launchd` job runs it and shows a notification. Python 3.11+, installed 
   Bundled Chromium is only a fallback; it was flagged as a bot during manual testing.
 - **Config priority:** CLI option > env var > `.env` > `config.toml` > default. `cli._main` calls
   `config.bootstrap()` in the Typer callback so env vars exist before options are parsed.
-- **Levels** come from NIS needed per day (`balance / days_left`): `light` >= 50, `strong` >= 80,
-  `danger` >= max per day. Notify only if `need >= notify_threshold` (0 = always) or level is danger.
-- **Notification styles** (`notify_style`): `hybrid` (default: banner for ok/light, sticky popup for
-  strong/danger), `native`, `popup`. The popup is a JXA/AppKit window; the pid is stored in
+- **Levels** come from NIS needed per day (`balance / days_left`): `notice` >= 50, `warning` >= 80,
+  `critical` >= `critical` setting (0 = max per day). Levels were `ok/light/strong/danger` before; old names are
+  still accepted (config keys `light`/`strong`, options `--light/--strong`, `--simulate`). Notify only if
+  `need >= notify_threshold` (0 = always) or level is critical.
+- **Notification styles** (`notify_style`): `hybrid` (default: banner for info/notice, sticky popup for
+  warning/critical), `native`, `popup`. The popup is a JXA/AppKit window; the pid is stored in
   `~/.cibus-budget/popup.pid` so a new popup replaces an unclosed one.
 - **Schedule:** `schedule-install` writes `~/Library/LaunchAgents/com.cibus-budget.daily.plist`
   (fixed label). Time/workdays come from `config.toml`; the job runs `check --notify` in `~/.cibus-budget`.
