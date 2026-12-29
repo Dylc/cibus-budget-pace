@@ -1,4 +1,4 @@
-"""Daily job: launchd on macOS, a systemd user timer on Linux."""
+"""Daily job: launchd on macOS, a systemd user timer on Linux, Task Scheduler on Windows."""
 from __future__ import annotations
 
 import os
@@ -22,7 +22,7 @@ class ScheduleError(Exception):
 
 
 def exe() -> str:
-    return str(Path(sys.executable).parent / "cibus-budget")
+    return str(Path(sys.executable).parent / ("cibus-budget.exe" if config.IS_WIN else "cibus-budget"))
 
 
 def build_plist(cfg: dict, program: str, home: Path) -> dict:
@@ -63,6 +63,31 @@ def _systemctl(*args: str) -> subprocess.CompletedProcess:
         raise ScheduleError("systemctl not found. Use cron instead, see the README.") from None
 
 
+TASK = "cibus-budget"
+_WIN_DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+
+
+def build_schtasks(cfg: dict, script: Path) -> list[str]:
+    """Pure: `schtasks /Create` arguments (weekly, on the chosen days)."""
+    hh, mm = (int(x) for x in str(cfg["time"]).split(":"))
+    days = ",".join(_WIN_DAYS[d] for d in sorted(parse_workdays(cfg["workdays"])))
+    return ["schtasks", "/Create", "/F", "/TN", TASK, "/SC", "WEEKLY", "/D", days,
+            "/ST", f"{hh:02d}:{mm:02d}", "/TR", f'"{script}"']
+
+
+def _install_windows(cfg: dict) -> str:
+    config.HOME.mkdir(parents=True, exist_ok=True)
+    script = config.HOME / "run.cmd"  # keeps the schtasks command short and handles the log redirect
+    script.write_text(f'@echo off\r\ncd /d "{config.HOME}"\r\n"{exe()}" check --notify >> "{config.HOME / "run.log"}" 2>&1\r\n')
+    try:
+        r = subprocess.run(build_schtasks(cfg, script), capture_output=True, text=True)
+    except FileNotFoundError:
+        raise ScheduleError("schtasks not found.") from None
+    if r.returncode != 0:
+        raise ScheduleError(f"schtasks failed: {(r.stderr or r.stdout).strip()[:200]}")
+    return f"daily {cfg['time']} on {cfg['workdays']}. log: {config.HOME / 'run.log'}"
+
+
 def _install_linux(cfg: dict) -> str:
     service, timer = build_units(cfg, exe(), config.HOME)
     config.HOME.mkdir(parents=True, exist_ok=True)
@@ -79,6 +104,8 @@ def _install_linux(cfg: dict) -> str:
 def install() -> str:
     """(Re)install the job from config.toml. Returns a one-line summary."""
     cfg = {**config.DEFAULTS, **config.load()}
+    if config.IS_WIN:
+        return _install_windows(cfg)
     if not config.IS_MAC:
         return _install_linux(cfg)
     plist = build_plist(cfg, exe(), config.HOME)
@@ -98,6 +125,10 @@ def install() -> str:
 
 
 def remove() -> None:
+    if config.IS_WIN:
+        subprocess.run(["schtasks", "/Delete", "/F", "/TN", TASK], capture_output=True)
+        (config.HOME / "run.cmd").unlink(missing_ok=True)
+        return
     if not config.IS_MAC:
         try:
             _systemctl("disable", "--now", f"{UNIT}.timer")
@@ -118,4 +149,6 @@ def remove() -> None:
 
 
 def is_installed() -> bool:
+    if config.IS_WIN:
+        return subprocess.run(["schtasks", "/Query", "/TN", TASK], capture_output=True).returncode == 0
     return PLIST.exists() if config.IS_MAC else (UNIT_DIR / f"{UNIT}.timer").exists()

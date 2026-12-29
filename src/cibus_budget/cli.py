@@ -17,8 +17,10 @@ app = typer.Typer(add_completion=False, help="Cibus budget vs working days left.
 config_app = typer.Typer(help="Show or change settings.")
 app.add_typer(config_app, name="config")
 
-CHROME = Path("/Applications/Google Chrome.app") if config.IS_MAC else Path("/opt/google/chrome/chrome")
-STORE = "macOS Keychain" if config.IS_MAC else "system keyring (secret-tool)"
+CHROME = (Path("/Applications/Google Chrome.app") if config.IS_MAC
+          else Path(os.getenv("PROGRAMFILES", r"C:\Program Files")) / "Google/Chrome/Application/chrome.exe" if config.IS_WIN
+          else Path("/opt/google/chrome/chrome"))
+STORE = "macOS Keychain" if config.IS_MAC else "Windows Credential Manager" if config.IS_WIN else "system keyring (secret-tool)"
 
 
 @app.callback()
@@ -181,7 +183,7 @@ def setup(
 ):
     """Guided first-time setup (safe to re-run)."""
     cfg = {**config.DEFAULTS, **config.load()}
-    if not CHROME.exists():
+    if not CHROME.exists() and not config.IS_WIN:  # Windows: Chrome can live in several places; Playwright finds it
         typer.echo(f"Google Chrome not found at {CHROME}. Install it first: https://www.google.com/chrome/")
         raise typer.Exit(1)
 

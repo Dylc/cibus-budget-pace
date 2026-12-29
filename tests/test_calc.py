@@ -128,3 +128,14 @@ def test_critical_cutoff_below_max():
 
 def test_critical_cutoff_above_max_is_capped():
     assert compute(400, 4, 100, critical=500).level == "critical"
+
+
+def test_build_schtasks():
+    from pathlib import Path
+
+    from cibus_budget import schedule
+
+    a = schedule.build_schtasks({"time": "8:05", "workdays": "sun,thu"}, Path("C:/h/run.cmd"))
+    assert a[a.index("/D") + 1] == "THU,SUN"
+    assert a[a.index("/ST") + 1] == "08:05"
+    assert a[a.index("/SC") + 1] == "WEEKLY"

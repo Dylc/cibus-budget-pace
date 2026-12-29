@@ -4,9 +4,9 @@ Guidance for AI coding agents working in this repo. User-facing docs are in `REA
 
 ## What this is
 
-`cibus-budget` is a macOS and Linux CLI. It fetches the remaining Cibus (Pluxee Israel) budget, counts the
+`cibus-budget` is a macOS, Linux and Windows CLI. It fetches the remaining Cibus (Pluxee Israel) budget, counts the
 working days left this month, and warns if the user can't spend it all at their max per day.
-A daily job (`launchd` on macOS, systemd user timer on Linux) runs it and shows a notification. Python 3.11+, installed with `uv tool install`.
+A daily job (`launchd` on macOS, systemd user timer on Linux, Task Scheduler on Windows) runs it and shows a notification. Python 3.11+, installed with `uv tool install`.
 
 ## Commands
 
@@ -21,6 +21,7 @@ A daily job (`launchd` on macOS, systemd user timer on Linux) runs it and shows 
     src/cibus_budget/
       calc.py     pure math: working days, off days (holidays/Purim/Hanukkah), levels. No I/O. Tested.
       config.py   ~/.cibus-budget/config.toml, .env loading, password store (`security` on macOS, `secret-tool` on Linux)
+      winapi.py   Windows only: Credential Manager (ctypes), toast, message box
       fetch.py    login (visible Chrome) + headless auto-login + balance API call
       notify.py   desktop notification (osascript / notify-send), popup (JXA on macOS, zenity on Linux), Teams webhook
       cli.py      typer commands: check, login, setup, password, config, schedule-*, uninstall
@@ -73,5 +74,5 @@ A daily job (`launchd` on macOS, systemd user timer on Linux) runs it and shows 
 
 - You can't see the screen. Popup position and colors, and whether a banner appeared, need the user to confirm.
 - `login` needs the user's OTP. A real fresh-machine test needs another Mac.
-- The Linux code paths (`secret-tool`, `notify-send`, `zenity`, systemd timer) are unit-tested with mocks only; they have never run on a real Linux desktop. Windows is not supported (README has manual notes only). Teams delivery (`--via teams`)
+- The Linux code paths (`secret-tool`, `notify-send`, `zenity`, systemd timer) are unit-tested with mocks only; they have never run on a real Linux desktop. The Windows paths (`winapi.py`: Credential Manager via ctypes, PowerShell toast, MessageBox; `schtasks`) have only had their pure parts unit-tested, on a Mac. Teams delivery (`--via teams`)
   needs a Workflows webhook and has never been tested end to end.

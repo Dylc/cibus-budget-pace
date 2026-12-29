@@ -1,4 +1,4 @@
-"""User config (~/.cibus-budget/config.toml) + password in the macOS Keychain (Linux: libsecret).
+"""User config (~/.cibus-budget/config.toml) + password in the macOS Keychain (Linux: libsecret, Windows: Credential Manager).
 Precedence: real env vars > .env > config.toml > built-in defaults."""
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ HOME = Path(os.getenv("CIBUS_HOME", Path.home() / ".cibus-budget"))
 FILE = HOME / "config.toml"
 SERVICE = os.getenv("CIBUS_KEYCHAIN_SERVICE", "cibus-budget")
 IS_MAC = sys.platform == "darwin"
+IS_WIN = sys.platform == "win32"
 
 DEFAULTS: dict = {
     "max_per_day": 100,
@@ -62,7 +63,8 @@ def write_private(path: Path, text: str) -> None:
     tmp = path.with_name(path.name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        os.fchmod(fd, 0o600)  # in case a stale tmp file existed with other permissions
+        if hasattr(os, "fchmod"):  # not on Windows
+            os.fchmod(fd, 0o600)  # in case a stale tmp file existed with other permissions
         with os.fdopen(fd, "w") as f:
             f.write(text)
         os.replace(tmp, path)
@@ -162,6 +164,9 @@ def _q(s: str) -> str:
 
 
 def keychain_get(user: str) -> str | None:
+    if IS_WIN:
+        from . import winapi
+        return winapi.cred_get(SERVICE, user)
     if not IS_MAC:
         return _secret_get(user)
     # -g (not -w): -w prints non-ASCII passwords as hex. -g gives the exact bytes as 0x... then.
@@ -182,6 +187,9 @@ def keychain_set(user: str, password: str) -> None:
     can't be seen in `ps` while the command runs."""
     if any(c in password + user for c in "\n\r\0"):
         raise ValueError("user and password can't contain line breaks")
+    if IS_WIN:
+        from . import winapi
+        return winapi.cred_set(SERVICE, user, password)
     if not IS_MAC:
         return _secret_set(user, password)
     cmd = f"add-generic-password -U -s {_q(SERVICE)} -a {_q(user)} -w {_q(password)}\n"
@@ -191,6 +199,9 @@ def keychain_set(user: str, password: str) -> None:
 
 
 def keychain_delete(user: str) -> None:
+    if IS_WIN:
+        from . import winapi
+        return winapi.cred_delete(SERVICE, user)
     if not IS_MAC:
         return _secret_delete(user)
     subprocess.run(["security", "delete-generic-password", "-s", SERVICE, "-a", user],

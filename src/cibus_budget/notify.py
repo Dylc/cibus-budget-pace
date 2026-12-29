@@ -31,6 +31,9 @@ def send_teams(webhook: str, text: str) -> None:
 def mac_notify(text: str, title: str = "Cibus budget", sound: str | None = None,
                subtitle: str | None = None) -> None:
     """Native desktop notification (macOS: osascript, Linux: notify-send). Text passed as argv (no injection)."""
+    if config.IS_WIN:
+        from . import winapi
+        return winapi.toast(title, f"{subtitle}\n{text}" if subtitle else text)
     if not config.IS_MAC:
         return _linux_notify(text, title, sound, subtitle)
     args, script = [text, title], "display notification (item 1 of argv) with title (item 2 of argv)"
@@ -153,8 +156,12 @@ def close_old_popups() -> None:
     f = _pidfile()
     try:
         pid = int(f.read_text())
-        cmd = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout
-        if "osascript" in cmd or "zenity" in cmd:
+        if config.IS_WIN:
+            cmd = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                                 capture_output=True, text=True).stdout.lower()
+        else:
+            cmd = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout
+        if "osascript" in cmd or "zenity" in cmd or "python" in cmd:
             os.kill(pid, signal.SIGTERM)
     except (OSError, ValueError):
         pass
@@ -164,6 +171,10 @@ def close_old_popups() -> None:
 def _popup(level: str, text: str, title: str) -> None:
     """Sticky window; replaces an unclosed one; falls back to a centered native dialog."""
     close_old_popups()
+    if config.IS_WIN:
+        from . import winapi
+        return _track(subprocess.Popen(winapi.message_box_cmd(level, text, title.split(" ", 1)[-1]),
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     if not config.IS_MAC:
         return _linux_alert(text, title, level, _SOUNDS[level])
     try:
