@@ -41,6 +41,9 @@ cibus-budget check
 
 ## Commands
 
+<details>
+<summary>All commands</summary>
+
 | command | what it does |
 |---|---|
 | `setup` | Guided first-time setup. Safe to re-run. |
@@ -51,7 +54,12 @@ cibus-budget check
 | `schedule-install` / `schedule-remove` | Install, update or remove the daily job. |
 | `uninstall [--purge]` | Remove the job. `--purge` also deletes saved data and the Keychain password. |
 
+</details>
+
 ## Configuration
+
+<details>
+<summary>All settings, examples and options</summary>
 
 Set a value with `cibus-budget config set KEY VALUE`. Each setting can also be an environment
 variable or a `check` option.
@@ -79,6 +87,8 @@ Other `check` options: `--include-today/--exclude-today`, `--json`, `--balance N
 `--simulate info|notice|warning|critical` (test a notification), `--debug`.
 
 On a non-working day (a weekend day, or any day skipped by the settings above) the daily job stays silent.
+
+</details>
 
 ## Notifications
 
@@ -206,6 +216,108 @@ cibus-budget check --simulate critical --notify --notify-threshold 0
 `--notify-threshold 0` makes sure it shows. Without a fetch, use `--balance` to try your own numbers,
 for example `cibus-budget check --balance 900 --notify --notify-threshold 0`. Try another look with
 `--style native` or `--style popup`.
+
+</details>
+<details>
+<summary>How do I get a notification every day, even when all is fine?</summary>
+
+```bash
+cibus-budget config set notify_threshold always
+```
+
+Every working day you get a notification, with the "All good" banner when you need under 50 NIS/day.
+`0` means the same as `always`. Back to the default: `cibus-budget config set notify_threshold 50`.
+
+Non-working days (weekend, holidays you skip, `off_dates`) stay silent. To test it once:
+`cibus-budget check --notify --notify-threshold 0`.
+
+</details>
+<details>
+<summary>How do I change when I get notified (thresholds)?</summary>
+
+You are notified when you need at least `notify_threshold` NIS per day, or when the level is critical.
+
+```bash
+cibus-budget config set notify_threshold 80       # quiet: only warning and critical
+cibus-budget config set notify_threshold 50       # default
+cibus-budget config set notify_threshold always   # every working day, even when all is fine
+```
+
+To move the level cutoffs themselves:
+
+```bash
+cibus-budget config set notice 40      # yellow from 40 NIS/day
+cibus-budget config set warning 65     # orange from 65
+cibus-budget config set critical 70    # red from 70 (0 = your max per day)
+```
+
+They stay in order, and none counts above your max per day. See `config show` for current values.
+
+</details>
+<details>
+<summary>How do I change my max per day?</summary>
+
+```bash
+cibus-budget config set max_per_day 60
+```
+
+Critical follows it when `critical` is `0`.
+
+</details>
+<details>
+<summary>My work week is different (not Sunday to Thursday)</summary>
+
+```bash
+cibus-budget config set workdays mon,tue,wed,thu,fri
+cibus-budget config set workdays sun,tue,wed          # hybrid: only office days
+```
+
+The daily job updates by itself. Days not listed are never counted and stay silent.
+
+</details>
+<details>
+<summary>How do I skip holidays, Purim, Hanukkah or my vacation?</summary>
+
+```bash
+cibus-budget config set skip_holidays true            # official Israeli holidays don't count
+cibus-budget config set skip_purim false              # count Purim as a working day
+cibus-budget config set skip_hanukkah false           # count Hanukkah days
+cibus-budget config set off_dates 2026-12-30,2027-01-05   # your own days off
+```
+
+</details>
+<details>
+<summary>How do I choose banner or popup?</summary>
+
+```bash
+cibus-budget config set notify_style hybrid   # default: banner for info/notice, popup for warning/critical
+cibus-budget config set notify_style native   # banners only
+cibus-budget config set notify_style popup    # popups only
+```
+
+See [Styles](#styles) for screenshots.
+
+</details>
+<details>
+<summary>How do I get messages in Teams instead of the desktop?</summary>
+
+```bash
+export CIBUS_TEAMS_WEBHOOK=https://...   # Workflows webhook URL
+cibus-budget config set via teams
+```
+
+Back to desktop: `cibus-budget config set via mac`.
+
+</details>
+<details>
+<summary>How do I try a setting once, without saving it?</summary>
+
+A `check` option or env var beats the saved setting, only for that run:
+
+```bash
+cibus-budget check --workdays mon,tue,wed,thu,fri --max-per-day 60
+CIBUS_NOTIFY_STYLE=popup cibus-budget check --notify
+```
 
 </details>
 <details>
