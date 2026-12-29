@@ -10,7 +10,8 @@ from typing import Optional
 
 import typer
 
-from . import config, fetch, notify, schedule
+from . import config, fetch, schedule
+from . import notify as notifier
 from .calc import LEVELS, compute, is_working_day, off_days, parse_workdays, working_days_left
 
 app = typer.Typer(add_completion=False, help="Cibus budget vs working days left.")
@@ -77,13 +78,13 @@ def check(
     if notify and (r.level == "danger" or r.needed_per_day >= notify_threshold):
         if via == "mac":
             sticky = style == "popup" or (style == "hybrid" and r.level in ("strong", "danger"))
-            notify.notify_popup(r) if sticky else notify.notify_mac(r)
+            notifier.notify_popup(r) if sticky else notifier.notify_mac(r)
         elif via == "teams":
             hook = os.getenv("CIBUS_TEAMS_WEBHOOK")
             if not hook:
                 typer.echo("CIBUS_TEAMS_WEBHOOK not set", err=True)
                 raise typer.Exit(2)
-            notify.send_teams(hook, msg)
+            notifier.send_teams(hook, msg)
         else:
             typer.echo(f"unknown --via {via}; use mac|teams", err=True)
             raise typer.Exit(2)

@@ -75,3 +75,49 @@ def test_server_error_no_relogin(env, monkeypatch):
     with pytest.raises(SystemExit, match="HTTP 500"):
         fetch.fetch_balance()
     assert env == []
+
+
+class FakeResp:
+    def __init__(self, body):
+        self.body = body
+
+    def read(self, *a):
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+
+def test_call_builds_request(monkeypatch):
+    seen = {}
+
+    def urlopen(req, timeout):
+        seen["req"], seen["timeout"] = req, timeout
+        return FakeResp(b'{"budget_balance": 42}')
+
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", urlopen)
+    out = fetch._call({"cookie": "token_abcd-1234", "value": "SECRET"})
+    assert out == {"budget_balance": 42}
+    req = seen["req"]
+    assert req.full_url.endswith("/api/prx_user_info.py?version=0")
+    assert req.get_header("Application-id") == "ABCD-1234"  # uppercase app id from cookie name
+    assert req.get_header("Cookie") == "token=SECRET"
+    assert seen["timeout"] == 30
+
+
+def test_fetch_balance_via_urlopen_expired_then_ok(env, monkeypatch):
+    bodies = iter([b'{"code": 177, "msg": "Can\'t find cookie token", "http_code": 401}',
+                   b'{"budget_balance": 77.5}'])
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda req, timeout: FakeResp(next(bodies)))
+    assert fetch.fetch_balance() == 77.5
+    assert len(env) == 1  # one silent re-login
+
+
+def test_fetch_balance_no_token_and_login_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(fetch, "TOKEN_FILE", tmp_path / "missing")
+    monkeypatch.setattr(fetch, "auto_login", lambda debug=False: False)
+    with pytest.raises(SystemExit, match="cibus-budget login"):
+        fetch.fetch_balance()
