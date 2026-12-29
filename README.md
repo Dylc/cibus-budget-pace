@@ -14,15 +14,16 @@ close to leaving budget unused, you get an OS notification, so you can still spe
 
 Needs Google Chrome.
 
-    brew install uv                                   # once per machine
     uv tool install git+https://github.com/Dylc/cibus-budget.git
     cibus-budget setup                                # guided, takes ~2 minutes
 
-`setup` asks for your Cibus username and password, daily time, max per day, working days and
-and which holidays to skip. Then it opens Chrome so you can log in and enter the OTP code, installs the daily reminder
-and shows your current state right away (always, even if all is fine or it's a day off). Safe to re-run any time.
+<details>
+<summary>Update / Remove</summary>
 
-Update: `uv tool upgrade cibus-budget`. Remove: `cibus-budget uninstall --purge && uv tool uninstall cibus-budget`.
+Update: `uv tool upgrade cibus-budget`.
+Remove: `cibus-budget uninstall --purge && uv tool uninstall cibus-budget`.
+
+</details>
 
 ## Where is my username and password? How do I change them?
 
@@ -158,13 +159,16 @@ Test any level: `cibus-budget check --simulate ok|light|strong|danger --notify -
 
 ## Q&A
 
-**Does this work on Linux? Mac? Windows?**
+<details>
+<summary>Does this work on Linux? Mac? Windows?</summary>
 
 - **macOS**: yes. This is the only supported system. It needs Google Chrome.
 - **Linux**: not yet. There is no desktop notification and no `setup`, and the password is kept in the macOS Keychain. You can still run `check` yourself with cron and get the result in Teams. See the Linux notes under "Change the daily time".
 - **Windows**: not yet, and untested. The same manual Task Scheduler + Teams route is described there.
 
 Linux and Windows support is on the roadmap below.
+
+</details>
 
 ## Development
 
