@@ -45,9 +45,7 @@ def _wait_token(ctx, timeout: float) -> dict | None:
 
 
 def _save_token(t: dict) -> None:
-    TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
-    TOKEN_FILE.write_text(json.dumps(t))
-    TOKEN_FILE.chmod(0o600)
+    config.write_private(TOKEN_FILE, json.dumps(t))
 
 
 def login() -> None:
