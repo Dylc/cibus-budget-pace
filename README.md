@@ -142,7 +142,7 @@ minutes first.
 ## Q&A
 
 <details>
-<summary><h5>Does this work on Linux? Mac? Windows?</h5></summary>
+<summary>Does this work on Linux? Mac? Windows?</summary>
 
 - **macOS**: yes. This is the only supported system. It needs Google Chrome.
 - **Linux**: not yet. There is no desktop notification and no `setup`, and the password is kept in the macOS Keychain. You can still run `check` yourself with cron and get the result in Teams.
@@ -172,7 +172,7 @@ To change the time: `schtasks /change /tn cibus-budget /st 09:30`.
 
 </details>
 <details>
-<summary><h5>How do I check my budget now?</h5></summary>
+<summary>How do I check my budget now?</summary>
 
 ```bash
 cibus-budget check                  # fetch the balance and print the status
@@ -185,7 +185,7 @@ Exit code is 1 when the level is critical. The daily job runs `check --notify` f
 
 </details>
 <details>
-<summary><h5>How do I preview the warnings?</h5></summary>
+<summary>How do I preview the warnings?</summary>
 
 `--simulate` fakes a level, so you see the real notification without waiting for your balance to drop:
 
@@ -202,7 +202,7 @@ for example `cibus-budget check --balance 900 --notify --notify-threshold 0`. Tr
 
 </details>
 <details>
-<summary><h5>Where are my username and password? How do I change them?</h5></summary>
+<summary>Where are my username and password? How do I change them?</summary>
 
 | what | where it is saved | how to change |
 |---|---|---|
@@ -219,7 +219,7 @@ for example `cibus-budget check --balance 900 --notify --notify-threshold 0`. Tr
 
 </details>
 <details>
-<summary><h5>Does it send my data anywhere?</h5></summary>
+<summary>Does it send my data anywhere?</summary>
 
 No. It talks only to Pluxee (`consumers.pluxee.co.il` and `api.consumers.pluxee.co.il`), the same
 servers the Cibus website uses. Your password goes only into the Pluxee login form. There is no
@@ -228,7 +228,7 @@ text (not your password or token) to the webhook you set.
 
 </details>
 <details>
-<summary><h5>How does login work?</h5></summary>
+<summary>How does login work?</summary>
 
 - `login` opens Chrome with a saved profile. You enter the OTP.
 - The site token lasts 24 hours. When it expires, `check` logs in again by itself, headless, with your saved username and password.
@@ -236,7 +236,7 @@ text (not your password or token) to the webhook you set.
 
 </details>
 <details>
-<summary><h5>I got no notification</h5></summary>
+<summary>I got no notification</summary>
 
 Most often there is nothing to show: by default you are notified only when you need 50 NIS/day or
 more (see [Notifications](#notifications)). Test it with:
@@ -257,7 +257,7 @@ instead (see [How does login work?](#qa)).
 
 </details>
 <details>
-<summary><h5>How are days left counted?</h5></summary>
+<summary>How are days left counted?</summary>
 
 Today counts, if it is a working day. Working days are `workdays` (default Sunday to Thursday),
 minus Purim and Hanukkah (on by default) and, if you turn it on, official Israeli holidays
@@ -268,7 +268,7 @@ Need per day = balance ÷ days left. That number decides the level.
 
 </details>
 <details>
-<summary><h5>How do I change the daily time?</h5></summary>
+<summary>How do I change the daily time?</summary>
 
 ```bash
 cibus-budget config set time 08:45    # or: cibus-budget schedule-install --time 08:45
@@ -281,7 +281,7 @@ when the laptop wakes up. If the laptop is off all day, that day is skipped.
 
 </details>
 <details>
-<summary><h5>How do I update?</h5></summary>
+<summary>How do I update?</summary>
 
 ```bash
 uv tool upgrade cibus-budget
@@ -292,7 +292,7 @@ working after an update, run `cibus-budget schedule-install` to rewrite it.
 
 </details>
 <details>
-<summary><h5>How do I delete it?</h5></summary>
+<summary>How do I delete it?</summary>
 
 ```bash
 cibus-budget uninstall --purge
