@@ -1,6 +1,6 @@
 # cibus-budget
 
-## Is this for you?
+## About
 
 Your Cibus (Pluxee) budget has a daily maximum, and the unused part is lost at the end of the month.
 If you don't want to finish the month with money you could have spent, this app is for you.
@@ -88,8 +88,6 @@ To change the time: `schtasks /change /tn cibus-budget /st 09:30`.
 - **Linux**: not yet. There is no desktop notification and no `setup`, and the password is kept in the macOS Keychain. You can still run `check` yourself with cron and get the result in Teams. See "How do I change the daily time?" above.
 - **Windows**: not yet, and untested. The same manual Task Scheduler + Teams route is described there.
 
-Linux and Windows support is on the roadmap below.
-
 </details>
 
 <details>
@@ -174,13 +172,3 @@ Want every notification to stay? Use `config set notify_style popup`, or keep `n
 System Settings → Notifications → **Script Editor** to **Alerts**. Fonts and colors of banners are set by macOS.
 
 Test any level: `cibus-budget check --simulate ok|light|strong|danger --notify --notify-threshold 0`
-
-## Development
-
-    python3 -m venv .venv && .venv/bin/pip install -e '.[dev]' && .venv/bin/pytest
-
-## Roadmap
-
-- Linux (`notify-send`, systemd or cron) and Windows (toast, Task Scheduler) support.
-- Teams delivery without per-user setup (Microsoft Graph, or an AWS Quick routine).
-- Tell the user when the OTP is needed again.
