@@ -146,6 +146,7 @@ function run(argv) {
   var r = parseFloat(argv[2]), g = parseFloat(argv[3]), b = parseFloat(argv[4]), dark = argv[5] === '1';
   var app = $.NSApplication.sharedApplication;
   app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+  app.setAppearance($.NSAppearance.appearanceNamed($.NSAppearanceNameAqua));  // dark text must stay dark in dark mode
   var vf = $.NSScreen.mainScreen.visibleFrame;
   var W = 380, H = 150, M = 16;
   var rect = $.NSMakeRect(vf.origin.x + vf.size.width - W - M, vf.origin.y + vf.size.height - H - M, W, H);
@@ -157,7 +158,7 @@ function run(argv) {
   var cv = win.contentView;
   cv.setWantsLayer(true);
   cv.layer.setCornerRadius(12);
-  var fg = dark ? $.NSColor.blackColor : $.NSColor.whiteColor;
+  var fg = dark ? $.NSColor.colorWithSRGBRedGreenBlueAlpha(0.13, 0.11, 0.10, 1) : $.NSColor.whiteColor;
   var t = $.NSTextField.labelWithString(title);
   t.setFont($.NSFont.boldSystemFontOfSize(15)); t.setTextColor(fg);
   t.setFrame($.NSMakeRect(16, H - 38, W - 32, 22));
@@ -165,10 +166,17 @@ function run(argv) {
   m.setFont($.NSFont.systemFontOfSize(13)); m.setTextColor(fg);
   m.setFrame($.NSMakeRect(16, 50, W - 32, H - 96));
   var h = $.CibusHandler.alloc.init;
-  var btn = $.NSButton.buttonWithTitleTargetAction('OK', h, 'clicked:');
+  var btn = $.NSButton.buttonWithTitleTargetAction('', h, 'clicked:');
   btn.setFrame($.NSMakeRect(W - 96, 12, 80, 30));
+  var box = $.NSBox.alloc.initWithFrame($.NSMakeRect(W - 96, 12, 80, 30));  // white pill behind OK
+  box.setBoxType(4); box.setTitlePosition(0); box.setBorderWidth(0); box.setCornerRadius(7);
+  box.setFillColor($.NSColor.colorWithSRGBRedGreenBlueAlpha(1, 1, 1, 0.85));
+  btn.setBordered(false);
+  var ok = $.NSTextField.labelWithString('OK');  // own label: borderless buttons draw a dimmed title
+  ok.setFont($.NSFont.systemFontOfSize(13)); ok.setTextColor($.NSColor.blackColor); ok.setAlignment(1);
+  ok.setFrame($.NSMakeRect(W - 96, 18, 80, 18));
   btn.setKeyEquivalent('\r');
-  cv.addSubview(t); cv.addSubview(m); cv.addSubview(btn);
+  cv.addSubview(t); cv.addSubview(m); cv.addSubview(box); cv.addSubview(ok); cv.addSubview(btn);
   win.makeKeyAndOrderFront(null);
   app.runModalForWindow(win);
 }
@@ -178,8 +186,8 @@ function run(argv) {
 _COLORS = {
     "ok": (0.36, 0.54, 0.42, False),      # sage green
     "light": (0.89, 0.72, 0.31, True),    # warm sand / mustard (dark text)
-    "strong": (0.78, 0.41, 0.23, False),  # terracotta
-    "danger": (0.66, 0.23, 0.21, False),  # brick red
+    "strong": (0.96, 0.75, 0.55, True),   # soft peach (dark text)
+    "danger": (0.93, 0.62, 0.59, True),   # soft coral (dark text)
 }
 
 

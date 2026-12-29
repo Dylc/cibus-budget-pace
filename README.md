@@ -44,7 +44,7 @@ cibus-budget check
 | command | what it does |
 |---|---|
 | `setup` | Guided first-time setup. Safe to re-run. |
-| `check` | Fetch the balance and print the status. Exit code 1 on danger. |
+| `check` | Fetch the balance and print the status. |
 | `login` | Visible login (handles 2FA / OTP). Run again when the OTP is needed. |
 | `password` | Change the stored password. |
 | `config show` / `config set KEY VALUE` | See or change settings. |
@@ -81,13 +81,12 @@ On a non-working day (a weekend day, or any day skipped by the settings above) t
 
 ## Notifications
 
-Regular macOS notifications appear in the top-right corner:
+Two kinds, both in the top-right corner. Ok and light are normal macOS banners and disappear by
+themselves. Strong and danger are colored popups and stay until you click OK.
 
-```text
-🟡 Cibus · Heads up
-₪240 left · 4 working days
-Spend about ₪60/day to use it all (max ₪100).
-```
+<img src="docs/images/banner-ok.png" alt="ok banner" width="340"> <img src="docs/images/banner-light.png" alt="light banner" width="340">
+
+<img src="docs/images/popup-strong.png" alt="strong popup" width="340"> <img src="docs/images/popup-danger.png" alt="danger popup" width="340">
 
 | level | need per day | title | sound |
 |---|---|---|---|
@@ -102,9 +101,9 @@ By default nothing is shown while everything is fine (you need under 50 NIS/day)
 - Notify only from a higher level: `cibus-budget config set notify_threshold 80`.
 - Danger always notifies.
 
-Warning and danger stay until you close them (default `hybrid` style). Ok and light use a normal
-banner. Strong and danger open a colored window in the top-right corner (sand, terracotta, brick red)
-that stays until you click OK. An ignored popup is replaced by the next one, so they don't pile up.
+This is the default `hybrid` style. Ok and light banners vanish after a few seconds. Strong and
+danger open a soft peach or coral window with a white OK button that stays until you click it. An
+ignored popup is replaced by the next one, so they don't pile up.
 
 > [!TIP]
 > Want every notification to stay? Run `cibus-budget config set notify_style popup`, or keep `native`
