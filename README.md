@@ -138,12 +138,6 @@ Other `check` options: `--include-today/--exclude-today`, `--json`, `--balance N
 
 On a non-working day (weekend day, or any day skipped by the settings above) the daily job stays silent.
 
-Example: count Purim and Hanukkah as normal days, but skip official holidays:
-
-    cibus-budget config set skip_purim false
-    cibus-budget config set skip_hanukkah false
-    cibus-budget config set skip_holidays true
-
 ## Notifications (macOS)
 
 Regular macOS notifications, top-right corner:
