@@ -3,7 +3,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-profile = Path.home() / ".cibus-budget" / "browser-profile"
+profile = Path.home() / ".cibus-budget-pace" / "browser-profile"
 with sync_playwright() as p:
     ctx = p.chromium.launch_persistent_context(
         str(profile), channel="chrome", headless=True,

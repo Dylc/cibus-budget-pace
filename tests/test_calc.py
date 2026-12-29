@@ -2,8 +2,8 @@ from datetime import date
 
 import pytest
 
-from cibus_budget import config
-from cibus_budget.calc import compute, off_days, parse_workdays, working_days_left
+from cibus_budget_pace import config
+from cibus_budget_pace.calc import compute, off_days, parse_workdays, working_days_left
 
 SUN_THU = parse_workdays("sun,mon,tue,wed,thu")
 
@@ -56,7 +56,7 @@ def test_levels():
 
 
 def test_config_roundtrip(tmp_path, monkeypatch):
-    from cibus_budget import config
+    from cibus_budget_pace import config
 
     monkeypatch.setattr(config, "HOME", tmp_path)
     monkeypatch.setattr(config, "FILE", tmp_path / "config.toml")
@@ -94,10 +94,10 @@ def test_coerce_bad(key, raw):
 def test_build_plist():
     from pathlib import Path
 
-    from cibus_budget import schedule
+    from cibus_budget_pace import schedule
 
-    p = schedule.build_plist({"time": "08:45", "workdays": "sun,thu"}, "/x/cibus-budget", Path("/h"))
-    assert p["ProgramArguments"] == ["/x/cibus-budget", "check", "--notify"]
+    p = schedule.build_plist({"time": "08:45", "workdays": "sun,thu"}, "/x/cibus-budget-pace", Path("/h"))
+    assert p["ProgramArguments"] == ["/x/cibus-budget-pace", "check", "--notify"]
     assert p["StartCalendarInterval"] == [{"Weekday": 4, "Hour": 8, "Minute": 45},   # thu (launchd: 0 = Sunday)
                                           {"Weekday": 0, "Hour": 8, "Minute": 45}]
     assert p["StandardOutPath"] == "/h/run.log"
@@ -106,10 +106,10 @@ def test_build_plist():
 def test_build_units():
     from pathlib import Path
 
-    from cibus_budget import schedule
+    from cibus_budget_pace import schedule
 
-    service, timer = schedule.build_units({"time": "08:45", "workdays": "sun,thu"}, "/x/cibus-budget", Path("/h"))
-    assert "ExecStart=/x/cibus-budget check --notify" in service
+    service, timer = schedule.build_units({"time": "08:45", "workdays": "sun,thu"}, "/x/cibus-budget-pace", Path("/h"))
+    assert "ExecStart=/x/cibus-budget-pace check --notify" in service
     assert "StandardOutput=append:/h/run.log" in service
     assert "OnCalendar=Thu,Sun *-*-* 08:45:00" in timer
 
@@ -133,7 +133,7 @@ def test_critical_cutoff_above_max_is_capped():
 def test_build_schtasks():
     from pathlib import Path
 
-    from cibus_budget import schedule
+    from cibus_budget_pace import schedule
 
     a = schedule.build_schtasks({"time": "8:05", "workdays": "sun,thu"}, Path("C:/h/run.cmd"))
     assert a[a.index("/D") + 1] == "THU,SUN"

@@ -121,7 +121,7 @@ def _call(t: dict) -> dict:
 
 
 AUTH_CODES = (400, 401, 403)
-LOGIN_HINT = "login failed or OTP needed. Check: cibus-budget config show ; then run: cibus-budget login"
+LOGIN_HINT = "login failed or OTP needed. Check: cibus-budget-pace config show ; then run: cibus-budget-pace login"
 
 
 class FetchError(SystemExit):
@@ -180,7 +180,7 @@ def fetch_balance(debug: bool = False, retry: bool = False) -> float:
     """Read the balance. Expired login -> one silent re-login. With retry=True (unattended runs),
     network/server errors are retried with backoff (RETRY_DELAYS) before giving up."""
     if not TOKEN_FILE.exists() and not auto_login():
-        raise FetchError("no session. run: cibus-budget login", "login")
+        raise FetchError("no session. run: cibus-budget-pace login", "login")
     delays = list(RETRY_DELAYS) if retry else []
     relogged = False
     while True:

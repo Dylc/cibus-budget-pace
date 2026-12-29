@@ -1,4 +1,4 @@
-"""User config (~/.cibus-budget/config.toml) + password in the macOS Keychain (Linux: libsecret, Windows: Credential Manager).
+"""User config (~/.cibus-budget-pace/config.toml) + password in the macOS Keychain (Linux: libsecret, Windows: Credential Manager).
 Precedence: real env vars > .env > config.toml > built-in defaults."""
 from __future__ import annotations
 
@@ -12,9 +12,12 @@ from pathlib import Path
 
 from .calc import parse_workdays
 
-HOME = Path(os.getenv("CIBUS_HOME", Path.home() / ".cibus-budget"))
+HOME = Path(os.getenv("CIBUS_HOME", Path.home() / ".cibus-budget-pace"))
+_OLD_HOME = Path.home() / ".cibus-budget"
+if "CIBUS_HOME" not in os.environ and _OLD_HOME.is_dir() and not HOME.exists():
+    _OLD_HOME.rename(HOME)  # migrate from the pre-rename name
 FILE = HOME / "config.toml"
-SERVICE = os.getenv("CIBUS_KEYCHAIN_SERVICE", "cibus-budget")
+SERVICE = os.getenv("CIBUS_KEYCHAIN_SERVICE", "cibus-budget-pace")
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform == "win32"
 
@@ -74,7 +77,7 @@ def write_private(path: Path, text: str) -> None:
 
 
 def save(cfg: dict) -> None:
-    lines = ["# cibus-budget config. Edit freely, or use: cibus-budget config set KEY VALUE"]
+    lines = ["# cibus-budget-pace config. Edit freely, or use: cibus-budget-pace config set KEY VALUE"]
     for k, v in cfg.items():
         lines.append(f"{k} = {str(v).lower() if isinstance(v, bool) else json.dumps(v)}")
     write_private(FILE, "\n".join(lines) + "\n")
@@ -210,7 +213,7 @@ def keychain_delete(user: str) -> None:
 
 # ---- Linux: libsecret via `secret-tool` (GNOME Keyring / KWallet), no extra Python dependency ----
 NO_SECRET_TOOL = ("secret-tool not found. Install it (Debian/Ubuntu: sudo apt install libsecret-tools), "
-                  "or set CIBUS_USER and CIBUS_PASS in ~/.cibus-budget/.env (chmod 600).")
+                  "or set CIBUS_USER and CIBUS_PASS in ~/.cibus-budget-pace/.env (chmod 600).")
 
 
 def _secret_get(user: str) -> str | None:

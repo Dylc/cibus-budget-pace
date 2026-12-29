@@ -1,5 +1,5 @@
 [project]
-name = "cibus-budget"
+name = "cibus-budget-pace"
 version = "0.1.0"
 description = "Check remaining Cibus (Pluxee) budget vs working days left"
 requires-python = ">=3.11"
@@ -9,7 +9,8 @@ dependencies = ["playwright>=1.45", "typer>=0.12", "holidays>=0.50", "convertdat
 dev = ["pytest", "ruff"]
 
 [project.scripts]
-cibus-budget = "cibus_budget.cli:app"
+cibus-budget-pace = "cibus_budget_pace.cli:app"
+cbp = "cibus_budget_pace.cli:app"
 
 [build-system]
 requires = ["setuptools>=68"]

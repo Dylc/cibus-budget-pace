@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from cibus_budget import config, fetch
+from cibus_budget_pace import config, fetch
 
 
 def mode(p):

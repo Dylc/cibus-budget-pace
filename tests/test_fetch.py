@@ -3,7 +3,7 @@ import urllib.error
 
 import pytest
 
-from cibus_budget import fetch
+from cibus_budget_pace import fetch
 
 TOKEN = {"cookie": "token_ABC", "value": "x"}
 
@@ -119,7 +119,7 @@ def test_fetch_balance_via_urlopen_expired_then_ok(env, monkeypatch):
 def test_fetch_balance_no_token_and_login_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(fetch, "TOKEN_FILE", tmp_path / "missing")
     monkeypatch.setattr(fetch, "auto_login", lambda debug=False: False)
-    with pytest.raises(SystemExit, match="cibus-budget login"):
+    with pytest.raises(SystemExit, match="cibus-budget-pace login"):
         fetch.fetch_balance()
 
 

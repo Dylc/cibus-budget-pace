@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 from typer.testing import CliRunner
 
-from cibus_budget import cli
+from cibus_budget_pace import cli
 
 runner = CliRunner()
 
@@ -18,8 +18,8 @@ def fixed_today(monkeypatch, tmp_path):
             return cls(2026, 11, 1)
 
     monkeypatch.setattr(cli, "date", D)
-    monkeypatch.setattr("cibus_budget.config.HOME", tmp_path)
-    monkeypatch.setattr("cibus_budget.config.FILE", tmp_path / "config.toml")
+    monkeypatch.setattr("cibus_budget_pace.config.HOME", tmp_path)
+    monkeypatch.setattr("cibus_budget_pace.config.FILE", tmp_path / "config.toml")
     for k in list(__import__("os").environ):
         if k.startswith("CIBUS_"):
             monkeypatch.delenv(k)
@@ -100,7 +100,7 @@ def test_notify_on_login_needed(monkeypatch):
     monkeypatch.setattr(cli.notifier, "notify_failure", lambda text, sticky=True: sent.append((text, sticky)))
     r = run("--workdays", "sun", "--notify")
     assert r.exit_code != 0
-    assert sent == [("Cibus login needed. Run: cibus-budget login", True)]
+    assert sent == [("Cibus login needed. Run: cibus-budget-pace login", True)]
 
 
 def test_notify_on_other_failure_native_style(monkeypatch):
@@ -153,7 +153,7 @@ def test_failure_teams(monkeypatch):
     monkeypatch.setenv("CIBUS_TEAMS_WEBHOOK", "https://hook")
     monkeypatch.setattr(cli.notifier, "send_teams", lambda hook, text: sent.append((hook, text)))
     run("--workdays", "sun", "--notify", "--via", "teams")
-    assert sent == [("https://hook", "Cibus login needed. Run: cibus-budget login")]
+    assert sent == [("https://hook", "Cibus login needed. Run: cibus-budget-pace login")]
 
 
 def test_notify_run_retries_network(monkeypatch):

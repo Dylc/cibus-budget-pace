@@ -105,7 +105,7 @@ def check(
 
 def _failure_text(e: BaseException) -> str:
     if isinstance(e, fetch.FetchError) and e.kind == "login":
-        return "Cibus login needed. Run: cibus-budget login"
+        return "Cibus login needed. Run: cibus-budget-pace login"
     why = str(e) if isinstance(e, SystemExit) else f"{type(e).__name__}: {e}"
     return f"Could not read your Cibus balance. {why}"[:300]
 
@@ -194,7 +194,7 @@ def setup(
     if pw:
         _save_password(user, pw)
     elif not config.keychain_get(user):
-        typer.echo("No password stored for this user. Run: cibus-budget password")
+        typer.echo("No password stored for this user. Run: cibus-budget-pace password")
         raise typer.Exit(1)
     cfg.update(
         user=user,
@@ -225,7 +225,7 @@ def setup(
         typer.echo("\ninstalled: " + _install_schedule())
     typer.echo("\nYour current state:")
     subprocess.run([schedule.exe(), "check"] + ([] if skip_schedule else ["--notify", "--notify-threshold", "0", "--force"]))
-    typer.echo("\nDone. Change anything later: cibus-budget config show")
+    typer.echo("\nDone. Change anything later: cibus-budget-pace config show")
 
 
 @app.command()
@@ -233,7 +233,7 @@ def password():
     """Change the stored Cibus password."""
     user = config.load().get("user")
     if not user:
-        typer.echo("No user yet. Run: cibus-budget setup")
+        typer.echo("No user yet. Run: cibus-budget-pace setup")
         raise typer.Exit(1)
     _save_password(user, typer.prompt(f"New password for {user}", hide_input=True))
     typer.echo("saved")
@@ -246,15 +246,15 @@ def config_show():
     user = cfg.get("user", "(not set)")
     has_pw = bool(cfg.get("user")) and config.keychain_get(cfg["user"]) is not None
     typer.echo(f"settings file : {config.FILE}")
-    typer.echo(f"username      : {user}   (change: cibus-budget config set user NAME)")
+    typer.echo(f"username      : {user}   (change: cibus-budget-pace config set user NAME)")
     typer.echo(f"password      : {'stored' if has_pw else 'NOT stored'} in {STORE}, item "
-               f"'{config.SERVICE}'   (change: cibus-budget password)")
-    typer.echo(f"session       : {config.HOME / 'token'}  (renew: cibus-budget login)")
+               f"'{config.SERVICE}'   (change: cibus-budget-pace password)")
+    typer.echo(f"session       : {config.HOME / 'token'}  (renew: cibus-budget-pace login)")
     typer.echo(f"daily job     : {'installed' if schedule.is_installed() else 'not installed'}  log: {config.HOME / 'run.log'}")
     typer.echo("settings:")
     for k in config.DEFAULTS:
         typer.echo(f"  {k:13} = {cfg[k]}")
-    typer.echo("change one: cibus-budget config set KEY VALUE   (e.g. config set time 08:45)")
+    typer.echo("change one: cibus-budget-pace config set KEY VALUE   (e.g. config set time 08:45)")
 
 
 @config_app.command("set")
@@ -282,4 +282,4 @@ def uninstall(purge: bool = typer.Option(False, help="Also delete settings, sess
             config.keychain_delete(user)
         shutil.rmtree(config.HOME, ignore_errors=True)
         typer.echo(f"deleted {config.HOME} and the saved password")
-    typer.echo("to remove the program: uv tool uninstall cibus-budget")
+    typer.echo("to remove the program: uv tool uninstall cibus-budget-pace")

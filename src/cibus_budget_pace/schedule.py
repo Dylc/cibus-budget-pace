@@ -10,9 +10,9 @@ from pathlib import Path
 from . import config
 from .calc import parse_workdays
 
-LABEL = "com.cibus-budget.daily"
+LABEL = "com.cibus-budget-pace.daily"
 PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
-UNIT = "cibus-budget"
+UNIT = "cibus-budget-pace"
 UNIT_DIR = Path.home() / ".config" / "systemd" / "user"
 _DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]  # python weekday() order
 
@@ -22,7 +22,7 @@ class ScheduleError(Exception):
 
 
 def exe() -> str:
-    return str(Path(sys.executable).parent / ("cibus-budget.exe" if config.IS_WIN else "cibus-budget"))
+    return str(Path(sys.executable).parent / ("cibus-budget-pace.exe" if config.IS_WIN else "cibus-budget-pace"))
 
 
 def build_plist(cfg: dict, program: str, home: Path) -> dict:
@@ -63,7 +63,7 @@ def _systemctl(*args: str) -> subprocess.CompletedProcess:
         raise ScheduleError("systemctl not found. Use cron instead, see the README.") from None
 
 
-TASK = "cibus-budget"
+TASK = "cibus-budget-pace"
 _WIN_DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 
 

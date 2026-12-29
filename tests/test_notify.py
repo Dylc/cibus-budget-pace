@@ -1,5 +1,5 @@
-from cibus_budget.calc import compute
-from cibus_budget.notify import format_result
+from cibus_budget_pace.calc import compute
+from cibus_budget_pace.notify import format_result
 
 
 def fmt(balance, days, level_max=100):
@@ -43,7 +43,7 @@ def test_no_days_left():
 def test_linux_notify_send(monkeypatch):
     import subprocess
 
-    from cibus_budget import config, notify
+    from cibus_budget_pace import config, notify
 
     monkeypatch.setattr(config, "IS_MAC", False)
     monkeypatch.setattr(notify.shutil, "which", lambda n: f"/usr/bin/{n}" if n == "notify-send" else None)
