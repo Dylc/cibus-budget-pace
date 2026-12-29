@@ -136,3 +136,56 @@ def test_other_failures_are_not_kind_login(env, monkeypatch):
     with pytest.raises(fetch.FetchError) as ei:
         fetch.fetch_balance()
     assert ei.value.kind == "other"
+
+
+@pytest.fixture
+def sleeps(monkeypatch):
+    waited = []
+    monkeypatch.setattr(fetch.time, "sleep", waited.append)
+    return waited
+
+
+def test_network_down_then_up_retries(env, monkeypatch, sleeps):
+    responses(monkeypatch, urllib.error.URLError("no wifi"), TimeoutError(), {"budget_balance": 9})
+    assert fetch.fetch_balance(retry=True) == 9
+    assert sleeps == [5, 15]
+    assert env == []  # no pointless re-login
+
+
+def test_network_down_gives_up_after_all_delays(env, monkeypatch, sleeps):
+    responses(monkeypatch, *[urllib.error.URLError("no wifi")] * 5)
+    with pytest.raises(fetch.FetchError, match="not reachable") as ei:
+        fetch.fetch_balance(retry=True)
+    assert ei.value.kind == "other"
+    assert sleeps == list(fetch.RETRY_DELAYS)
+
+
+def test_no_retry_by_default(env, monkeypatch, sleeps):
+    responses(monkeypatch, urllib.error.URLError("no wifi"))
+    with pytest.raises(fetch.FetchError, match="not reachable"):
+        fetch.fetch_balance()
+    assert sleeps == []
+
+
+def test_server_error_retried(env, monkeypatch, sleeps):
+    responses(monkeypatch, urllib.error.HTTPError("u", 503, "x", {}, None), {"budget_balance": 1})
+    assert fetch.fetch_balance(retry=True) == 1
+    assert sleeps == [5]
+
+
+def test_client_error_not_retried(env, monkeypatch, sleeps):
+    responses(monkeypatch, urllib.error.HTTPError("u", 404, "x", {}, None))
+    with pytest.raises(fetch.FetchError, match="HTTP 404"):
+        fetch.fetch_balance(retry=True)
+    assert sleeps == []
+
+
+def test_non_json_body_is_transient(env, monkeypatch, sleeps):
+    responses(monkeypatch, json.JSONDecodeError("x", "<html>", 0), {"budget_balance": 2})
+    assert fetch.fetch_balance(retry=True) == 2
+
+
+def test_retry_then_expired_still_relogs_once(env, monkeypatch, sleeps):
+    responses(monkeypatch, OSError("reset"), {"code": 1, "http_code": 401}, {"budget_balance": 3})
+    assert fetch.fetch_balance(retry=True) == 3
+    assert len(env) == 1

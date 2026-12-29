@@ -71,7 +71,7 @@ def check(
         raise typer.Exit(0)  # scheduled run on a non-working day: stay silent
     if balance is None:
         try:
-            balance = fetch.fetch_balance(debug)
+            balance = fetch.fetch_balance(debug, retry=notify)  # unattended run: retry flaky network
         except (SystemExit, Exception) as e:
             if notify:
                 _notify_failure(e, via, style)

@@ -88,7 +88,7 @@ def test_notify_below_threshold_is_silent(monkeypatch):
 
 
 def _failing_fetch(monkeypatch, exc):
-    def boom(debug=False):
+    def boom(debug=False, retry=False):
         raise exc
 
     monkeypatch.setattr(cli.fetch, "fetch_balance", boom)
@@ -154,3 +154,11 @@ def test_failure_teams(monkeypatch):
     monkeypatch.setattr(cli.notifier, "send_teams", lambda hook, text: sent.append((hook, text)))
     run("--workdays", "sun", "--notify", "--via", "teams")
     assert sent == [("https://hook", "Cibus login needed. Run: cibus-budget login")]
+
+
+def test_notify_run_retries_network(monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli.fetch, "fetch_balance", lambda debug=False, retry=False: seen.append(retry) or 60.0)
+    run("--workdays", "sun")
+    run("--workdays", "sun", "--notify")
+    assert seen == [False, True]

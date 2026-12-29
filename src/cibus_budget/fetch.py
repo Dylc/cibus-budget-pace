@@ -138,6 +138,15 @@ class Unauthorized(Exception):
     """Token missing, expired or rejected: a fresh login can fix it."""
 
 
+class Transient(Exception):
+    """No network, timeout or a server hiccup: trying again later may work. Message = final error text."""
+
+
+# Seconds to wait between tries when retrying (~2 min total). Covers a laptop that just woke up
+# and has no Wi-Fi yet.
+RETRY_DELAYS = (5, 15, 30, 60)
+
+
 def _read_balance(t: dict, debug: bool = False) -> float:
     """Call the API once. Unauthorized -> Unauthorized. Anything else odd -> SystemExit that
     says what is wrong, without a pointless re-login."""
@@ -146,7 +155,11 @@ def _read_balance(t: dict, debug: bool = False) -> float:
     except urllib.error.HTTPError as e:
         if e.code in AUTH_CODES:
             raise Unauthorized(f"HTTP {e.code}") from None
+        if e.code >= 500 or e.code == 429:
+            raise Transient(f"Cibus API error: HTTP {e.code}. Try again later.") from None
         raise FetchError(f"Cibus API error: HTTP {e.code}. Try again later.") from None
+    except (OSError, ValueError) as e:  # URLError, timeout, reset; ValueError = non-JSON (captive portal)
+        raise Transient(f"Cibus not reachable ({type(e).__name__}). Check your connection.") from None
     if not isinstance(info, dict):
         raise FetchError(f"Cibus API changed: expected a JSON object, got {type(info).__name__}.")
     if debug:
@@ -165,14 +178,26 @@ def _read_balance(t: dict, debug: bool = False) -> float:
                      f"(fields: {', '.join(sorted(info)) or 'none'}). Not an expired login.")
 
 
-def fetch_balance(debug: bool = False) -> float:
+def fetch_balance(debug: bool = False, retry: bool = False) -> float:
+    """Read the balance. Expired login -> one silent re-login. With retry=True (unattended runs),
+    network/server errors are retried with backoff (RETRY_DELAYS) before giving up."""
     if not TOKEN_FILE.exists() and not auto_login():
         raise FetchError("no session. run: cibus-budget login", "login")
-    for attempt in (1, 2):
+    delays = list(RETRY_DELAYS) if retry else []
+    relogged = False
+    while True:
         try:
             return _read_balance(json.loads(TOKEN_FILE.read_text()), debug)
+        except Transient as e:
+            if not delays:
+                raise FetchError(str(e)) from None
+            wait = delays.pop(0)
+            if debug:
+                print(f"{e} retry in {wait}s")
+            time.sleep(wait)
         except Unauthorized as e:
             if debug:
                 print(f"unauthorized: {e}")
-            if attempt == 2 or not auto_login():  # expired -> silent refresh, retry once
+            if relogged or not auto_login():  # expired -> silent refresh, retry once
                 raise FetchError(LOGIN_HINT, "login") from None
+            relogged = True
