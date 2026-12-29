@@ -108,15 +108,30 @@ def close_old_popups() -> None:
     f.unlink(missing_ok=True)
 
 
+def _popup(level: str, text: str, title: str) -> None:
+    """Sticky window; replaces an unclosed one; falls back to a centered native dialog."""
+    close_old_popups()
+    try:
+        mac_popup(level, text, title.split(" ", 1)[1], _SOUNDS[level])
+    except Exception:
+        mac_alert(text, title, _ALERT_STYLE[level], _SOUNDS[level])
+
+
 def notify_popup(r) -> None:
     """Sticky colored window, top-right, stays until the user clicks OK."""
     title, sub, body = format_result(r)
-    text = f"{sub}\n{body}"
-    close_old_popups()
-    try:
-        mac_popup(r.level, text, title.split(" ", 1)[1], _SOUNDS[r.level])
-    except Exception:  # fall back to centered native dialog
-        mac_alert(text, title, _ALERT_STYLE[r.level], _SOUNDS[r.level])
+    _popup(r.level, f"{sub}\n{body}", title)
+
+
+FAILURE_TITLE = "🔴 Cibus · Check failed"
+
+
+def notify_failure(text: str, sticky: bool = True) -> None:
+    """The daily check could not read the balance. Say so, or the user just stops getting warnings."""
+    if sticky:
+        _popup("danger", text, FAILURE_TITLE)
+    else:
+        mac_notify(text, FAILURE_TITLE, _SOUNDS["danger"])
 
 
 # ---- custom top-right popup (JXA/AppKit, no extra deps) ----

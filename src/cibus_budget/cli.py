@@ -70,7 +70,12 @@ def check(
     if notify and not simulate and not force and not is_working_day(date.today(), wd, off):
         raise typer.Exit(0)  # scheduled run on a non-working day: stay silent
     if balance is None:
-        balance = fetch.fetch_balance(debug)
+        try:
+            balance = fetch.fetch_balance(debug)
+        except (SystemExit, Exception) as e:
+            if notify:
+                _notify_failure(e, via, style)
+            raise
     days = working_days_left(date.today(), wd, include_today, off)
     r = compute(balance, days, max_per_day, light, strong)
     msg = r.brief()
@@ -89,6 +94,27 @@ def check(
             typer.echo(f"unknown --via {via}; use mac|teams", err=True)
             raise typer.Exit(2)
     raise typer.Exit(1 if r.danger else 0)
+
+
+def _failure_text(e: BaseException) -> str:
+    if isinstance(e, fetch.FetchError) and e.kind == "login":
+        return "Cibus login needed. Run: cibus-budget login"
+    why = str(e) if isinstance(e, SystemExit) else f"{type(e).__name__}: {e}"
+    return f"Could not read your Cibus balance. {why}"[:300]
+
+
+def _notify_failure(e: BaseException, via: str, style: str) -> None:
+    """Tell the user a scheduled check failed. Never raises: the original error must still show."""
+    text = _failure_text(e)
+    try:
+        if via == "teams":
+            hook = os.getenv("CIBUS_TEAMS_WEBHOOK")
+            if hook:
+                notifier.send_teams(hook, text)
+        elif via == "mac":
+            notifier.notify_failure(text, sticky=style != "native")
+    except Exception as ne:
+        typer.echo(f"could not send failure notification: {type(ne).__name__}", err=True)
 
 
 # ------------------------------------------------------------------ schedule

@@ -121,3 +121,18 @@ def test_fetch_balance_no_token_and_login_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(fetch, "auto_login", lambda debug=False: False)
     with pytest.raises(SystemExit, match="cibus-budget login"):
         fetch.fetch_balance()
+
+
+def test_login_failures_are_kind_login(env, monkeypatch):
+    bad = {"code": 177, "http_code": 401}
+    responses(monkeypatch, bad, bad)
+    with pytest.raises(fetch.FetchError) as ei:
+        fetch.fetch_balance()
+    assert ei.value.kind == "login"
+
+
+def test_other_failures_are_not_kind_login(env, monkeypatch):
+    responses(monkeypatch, urllib.error.HTTPError("u", 500, "x", {}, None))
+    with pytest.raises(fetch.FetchError) as ei:
+        fetch.fetch_balance()
+    assert ei.value.kind == "other"

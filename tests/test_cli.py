@@ -85,3 +85,72 @@ def test_notify_below_threshold_is_silent(monkeypatch):
     monkeypatch.setattr(cli.notifier, "notify_mac", lambda res: calls.append(1))
     run("--balance", "60", "--workdays", "sun", "--notify")  # need 15 < 50
     assert calls == []
+
+
+def _failing_fetch(monkeypatch, exc):
+    def boom(debug=False):
+        raise exc
+
+    monkeypatch.setattr(cli.fetch, "fetch_balance", boom)
+
+
+def test_notify_on_login_needed(monkeypatch):
+    sent = []
+    _failing_fetch(monkeypatch, cli.fetch.FetchError("x", "login"))
+    monkeypatch.setattr(cli.notifier, "notify_failure", lambda text, sticky=True: sent.append((text, sticky)))
+    r = run("--workdays", "sun", "--notify")
+    assert r.exit_code != 0
+    assert sent == [("Cibus login needed. Run: cibus-budget login", True)]
+
+
+def test_notify_on_other_failure_native_style(monkeypatch):
+    sent = []
+    _failing_fetch(monkeypatch, cli.fetch.FetchError("Cibus API error: HTTP 500. Try again later."))
+    monkeypatch.setattr(cli.notifier, "notify_failure", lambda text, sticky=True: sent.append((text, sticky)))
+    run("--workdays", "sun", "--notify", "--style", "native")
+    assert sent == [("Could not read your Cibus balance. Cibus API error: HTTP 500. Try again later.", False)]
+
+
+def test_notify_on_unexpected_exception(monkeypatch):
+    sent = []
+    _failing_fetch(monkeypatch, OSError("no route"))
+    monkeypatch.setattr(cli.notifier, "notify_failure", lambda text, sticky=True: sent.append(text))
+    r = run("--workdays", "sun", "--notify")
+    assert r.exit_code != 0 and "OSError: no route" in sent[0]
+
+
+def test_failure_without_notify_flag_is_not_notified(monkeypatch):
+    sent = []
+    _failing_fetch(monkeypatch, cli.fetch.FetchError("x", "login"))
+    monkeypatch.setattr(cli.notifier, "notify_failure", lambda *a, **k: sent.append(1))
+    run("--workdays", "sun")
+    assert sent == []
+
+
+def test_failure_silent_on_non_working_day(monkeypatch):
+    sent = []
+    _failing_fetch(monkeypatch, cli.fetch.FetchError("x", "login"))
+    monkeypatch.setattr(cli.notifier, "notify_failure", lambda *a, **k: sent.append(1))
+    r = run("--workdays", "mon", "--notify")
+    assert r.exit_code == 0 and sent == []
+
+
+def test_failure_notification_error_does_not_mask(monkeypatch):
+    _failing_fetch(monkeypatch, cli.fetch.FetchError("x", "login"))
+
+    def bad(*a, **k):
+        raise RuntimeError("osascript died")
+
+    monkeypatch.setattr(cli.notifier, "notify_failure", bad)
+    r = run("--workdays", "sun", "--notify")
+    assert r.exit_code != 0
+    assert "could not send failure notification" in r.output
+
+
+def test_failure_teams(monkeypatch):
+    sent = []
+    _failing_fetch(monkeypatch, cli.fetch.FetchError("x", "login"))
+    monkeypatch.setenv("CIBUS_TEAMS_WEBHOOK", "https://hook")
+    monkeypatch.setattr(cli.notifier, "send_teams", lambda hook, text: sent.append((hook, text)))
+    run("--workdays", "sun", "--notify", "--via", "teams")
+    assert sent == [("https://hook", "Cibus login needed. Run: cibus-budget login")]
