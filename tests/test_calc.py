@@ -103,6 +103,17 @@ def test_build_plist():
     assert p["StandardOutPath"] == "/h/run.log"
 
 
+def test_build_units():
+    from pathlib import Path
+
+    from cibus_budget import schedule
+
+    service, timer = schedule.build_units({"time": "08:45", "workdays": "sun,thu"}, "/x/cibus-budget", Path("/h"))
+    assert "ExecStart=/x/cibus-budget check --notify" in service
+    assert "StandardOutput=append:/h/run.log" in service
+    assert "OnCalendar=Thu,Sun *-*-* 08:45:00" in timer
+
+
 def test_custom_cutoffs():
     assert compute(180, 4, 100, notice=30, warning=45).level == "warning"   # 45/d
     assert compute(120, 4, 100, notice=30, warning=45).level == "notice"    # 30/d

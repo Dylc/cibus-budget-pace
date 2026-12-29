@@ -38,3 +38,17 @@ def test_no_days_left():
     _, _, body = fmt(70, 0)
     assert body == "No working days left this month. ₪70 will be lost."
     assert fmt(0, 0)[2] == "No working days left this month."
+
+
+def test_linux_notify_send(monkeypatch):
+    import subprocess
+
+    from cibus_budget import config, notify
+
+    monkeypatch.setattr(config, "IS_MAC", False)
+    monkeypatch.setattr(notify.shutil, "which", lambda n: f"/usr/bin/{n}" if n == "notify-send" else None)
+    seen = {}
+    monkeypatch.setattr(subprocess, "run", lambda argv, **k: seen.setdefault("argv", argv))
+    notify.mac_notify("body", "title", "Basso", "sub")
+    assert seen["argv"][0] == "notify-send" and "critical" in seen["argv"]
+    assert seen["argv"][-2:] == ["title", "sub\nbody"]

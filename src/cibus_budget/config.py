@@ -1,10 +1,11 @@
-"""User config (~/.cibus-budget/config.toml) + password in macOS Keychain.
+"""User config (~/.cibus-budget/config.toml) + password in the macOS Keychain (Linux: libsecret).
 Precedence: real env vars > .env > config.toml > built-in defaults."""
 from __future__ import annotations
 
 import json
 import os
 import subprocess
+import sys
 import tomllib
 from datetime import date
 from pathlib import Path
@@ -14,6 +15,7 @@ from .calc import parse_workdays
 HOME = Path(os.getenv("CIBUS_HOME", Path.home() / ".cibus-budget"))
 FILE = HOME / "config.toml"
 SERVICE = os.getenv("CIBUS_KEYCHAIN_SERVICE", "cibus-budget")
+IS_MAC = sys.platform == "darwin"
 
 DEFAULTS: dict = {
     "max_per_day": 100,
@@ -160,6 +162,8 @@ def _q(s: str) -> str:
 
 
 def keychain_get(user: str) -> str | None:
+    if not IS_MAC:
+        return _secret_get(user)
     # -g (not -w): -w prints non-ASCII passwords as hex. -g gives the exact bytes as 0x... then.
     r = subprocess.run(["security", "find-generic-password", "-s", SERVICE, "-a", user, "-g"],
                        capture_output=True, text=True)
@@ -178,6 +182,8 @@ def keychain_set(user: str, password: str) -> None:
     can't be seen in `ps` while the command runs."""
     if any(c in password + user for c in "\n\r\0"):
         raise ValueError("user and password can't contain line breaks")
+    if not IS_MAC:
+        return _secret_set(user, password)
     cmd = f"add-generic-password -U -s {_q(SERVICE)} -a {_q(user)} -w {_q(password)}\n"
     r = subprocess.run(["security", "-i"], input=cmd, capture_output=True, text=True)
     if r.returncode != 0:
@@ -185,5 +191,39 @@ def keychain_set(user: str, password: str) -> None:
 
 
 def keychain_delete(user: str) -> None:
+    if not IS_MAC:
+        return _secret_delete(user)
     subprocess.run(["security", "delete-generic-password", "-s", SERVICE, "-a", user],
                    capture_output=True)
+
+
+# ---- Linux: libsecret via `secret-tool` (GNOME Keyring / KWallet), no extra Python dependency ----
+NO_SECRET_TOOL = ("secret-tool not found. Install it (Debian/Ubuntu: sudo apt install libsecret-tools), "
+                  "or set CIBUS_USER and CIBUS_PASS in ~/.cibus-budget/.env (chmod 600).")
+
+
+def _secret_get(user: str) -> str | None:
+    try:
+        r = subprocess.run(["secret-tool", "lookup", "service", SERVICE, "account", user],
+                           capture_output=True, text=True)
+    except FileNotFoundError:
+        return None
+    return r.stdout if r.returncode == 0 and r.stdout else None
+
+
+def _secret_set(user: str, password: str) -> None:
+    """Password goes on stdin, never as an argument."""
+    try:
+        r = subprocess.run(["secret-tool", "store", f"--label={SERVICE}", "service", SERVICE, "account", user],
+                           input=password, capture_output=True, text=True)
+    except FileNotFoundError:
+        raise RuntimeError(NO_SECRET_TOOL) from None
+    if r.returncode != 0:
+        raise RuntimeError(f"could not save to keyring: {r.stderr.strip()[:120]}")
+
+
+def _secret_delete(user: str) -> None:
+    try:
+        subprocess.run(["secret-tool", "clear", "service", SERVICE, "account", user], capture_output=True)
+    except FileNotFoundError:
+        pass

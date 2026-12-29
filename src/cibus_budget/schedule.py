@@ -1,4 +1,4 @@
-"""Daily launchd job (macOS): build the plist, load it, remove it."""
+"""Daily job: launchd on macOS, a systemd user timer on Linux."""
 from __future__ import annotations
 
 import os
@@ -12,6 +12,9 @@ from .calc import parse_workdays
 
 LABEL = "com.cibus-budget.daily"
 PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+UNIT = "cibus-budget"
+UNIT_DIR = Path.home() / ".config" / "systemd" / "user"
+_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]  # python weekday() order
 
 
 class ScheduleError(Exception):
@@ -39,9 +42,45 @@ def build_plist(cfg: dict, program: str, home: Path) -> dict:
     }
 
 
+def build_units(cfg: dict, program: str, home: Path) -> tuple[str, str]:
+    """Pure: systemd (service, timer) unit texts from settings."""
+    hh, mm = (int(x) for x in str(cfg["time"]).split(":"))
+    days = ",".join(_DAYS[d] for d in sorted(parse_workdays(cfg["workdays"])))
+    log = home / "run.log"
+    service = (f"[Unit]\nDescription=Cibus budget check\n\n[Service]\nType=oneshot\n"
+               f"WorkingDirectory={home}\nExecStart={program} check --notify\n"
+               f"StandardOutput=append:{log}\nStandardError=append:{log}\n")
+    timer = (f"[Unit]\nDescription=Cibus budget daily check\n\n[Timer]\n"
+             f"OnCalendar={days} *-*-* {hh:02d}:{mm:02d}:00\nPersistent=true\n\n"
+             f"[Install]\nWantedBy=timers.target\n")
+    return service, timer
+
+
+def _systemctl(*args: str) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True)
+    except FileNotFoundError:
+        raise ScheduleError("systemctl not found. Use cron instead, see the README.") from None
+
+
+def _install_linux(cfg: dict) -> str:
+    service, timer = build_units(cfg, exe(), config.HOME)
+    config.HOME.mkdir(parents=True, exist_ok=True)
+    UNIT_DIR.mkdir(parents=True, exist_ok=True)
+    (UNIT_DIR / f"{UNIT}.service").write_text(service)
+    (UNIT_DIR / f"{UNIT}.timer").write_text(timer)
+    for args in (("daemon-reload",), ("enable", "--now", f"{UNIT}.timer"), ("restart", f"{UNIT}.timer")):
+        r = _systemctl(*args)
+        if r.returncode != 0:
+            raise ScheduleError(f"systemctl {args[0]} failed: {(r.stderr or r.stdout).strip()[:200]}")
+    return f"daily {cfg['time']} on {cfg['workdays']}. log: {config.HOME / 'run.log'}"
+
+
 def install() -> str:
     """(Re)install the job from config.toml. Returns a one-line summary."""
     cfg = {**config.DEFAULTS, **config.load()}
+    if not config.IS_MAC:
+        return _install_linux(cfg)
     plist = build_plist(cfg, exe(), config.HOME)
     config.HOME.mkdir(parents=True, exist_ok=True)
     PLIST.parent.mkdir(parents=True, exist_ok=True)
@@ -59,6 +98,18 @@ def install() -> str:
 
 
 def remove() -> None:
+    if not config.IS_MAC:
+        try:
+            _systemctl("disable", "--now", f"{UNIT}.timer")
+        except ScheduleError:
+            pass
+        for ext in ("service", "timer"):
+            (UNIT_DIR / f"{UNIT}.{ext}").unlink(missing_ok=True)
+        try:
+            _systemctl("daemon-reload")
+        except ScheduleError:
+            pass
+        return
     try:
         subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}", str(PLIST)], capture_output=True)
     except FileNotFoundError:
@@ -67,4 +118,4 @@ def remove() -> None:
 
 
 def is_installed() -> bool:
-    return PLIST.exists()
+    return PLIST.exists() if config.IS_MAC else (UNIT_DIR / f"{UNIT}.timer").exists()

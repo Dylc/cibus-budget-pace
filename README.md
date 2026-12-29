@@ -1,8 +1,8 @@
 # cibus-budget
 
-macOS command-line tool that warns you before your Cibus (Pluxee Israel) meal budget goes unused at the end of the month.
+macOS and Linux command-line tool that warns you before your Cibus (Pluxee Israel) meal budget goes unused at the end of the month.
 
-![platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey)
+![platform: macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)
 ![python: 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 
 | level | notification |
@@ -20,7 +20,7 @@ working days left. Budget at risk: OS notification pops up while still time to s
 > [!NOTE]
 > No official Cibus API. Tool uses internal API of Pluxee web app. Can change without notice.
 
-Not for you if Linux or Windows: macOS only (see [Q&A](#qa)).
+Not for you if Windows (see [Q&A](#qa)).
 
 ## Installation
 
@@ -144,11 +144,15 @@ minutes first.
 <details>
 <summary>Does this work on Linux? Mac? Windows?</summary>
 
-- **macOS**: yes. This is the only supported system. It needs Google Chrome.
-- **Linux**: not yet. There is no desktop notification and no `setup`, and the password is kept in the macOS Keychain. You can still run `check` yourself with cron and get the result in Teams.
+- **macOS**: yes. It needs Google Chrome.
+- **Linux**: yes (desktop with systemd). It needs Google Chrome (`/opt/google/chrome/chrome`) and:
+  `libnotify-bin` (`notify-send`, banners), `zenity` (sticky popup, optional: without it you get a
+  notification that stays), `libsecret-tools` (`secret-tool`, password in GNOME Keyring/KWallet). The daily
+  job is a systemd user timer (`systemctl --user status cibus-budget.timer`). The colored popup is
+  macOS only; on Linux the popup is a plain zenity dialog. `via mac` means "desktop notification" on both.
 - **Windows**: not yet, and untested. You can use Task Scheduler with Teams in the same way.
 
-For Linux, set `CIBUS_USER`, `CIBUS_PASS` and `CIBUS_TEAMS_WEBHOOK` as environment variables, then
+Without a desktop (a server) or without systemd, set `CIBUS_USER`, `CIBUS_PASS` and `CIBUS_TEAMS_WEBHOOK` as environment variables, then
 add a line with `crontab -e`:
 
 ```bash
@@ -207,7 +211,7 @@ for example `cibus-budget check --balance 900 --notify --notify-threshold 0`. Tr
 | what | where it is saved | how to change |
 |---|---|---|
 | username | `~/.cibus-budget/config.toml` | `cibus-budget config set user NEW_NAME` |
-| password | macOS **Keychain** (Keychain Access app, search `cibus-budget`). Never in a plain file. | `cibus-budget password` |
+| password | macOS **Keychain** (Keychain Access app, search `cibus-budget`), on Linux the system keyring (`secret-tool lookup service cibus-budget account YOUR_USER`). Never in a plain file. | `cibus-budget password` |
 | settings (time, max per day...) | `~/.cibus-budget/config.toml` | `cibus-budget config set KEY VALUE`, or edit the file |
 | login session | `~/.cibus-budget/token` and `browser-profile/` | `cibus-budget login` |
 | daily job log | `~/.cibus-budget/run.log` | |

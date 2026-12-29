@@ -17,7 +17,8 @@ app = typer.Typer(add_completion=False, help="Cibus budget vs working days left.
 config_app = typer.Typer(help="Show or change settings.")
 app.add_typer(config_app, name="config")
 
-CHROME = Path("/Applications/Google Chrome.app")
+CHROME = Path("/Applications/Google Chrome.app") if config.IS_MAC else Path("/opt/google/chrome/chrome")
+STORE = "macOS Keychain" if config.IS_MAC else "system keyring (secret-tool)"
 
 
 @app.callback()
@@ -165,6 +166,14 @@ def schedule_remove():
 
 
 # ------------------------------------------------------------------ setup / config / password
+def _save_password(user: str, pw: str) -> None:
+    try:
+        config.keychain_set(user, pw)
+    except RuntimeError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+
+
 @app.command()
 def setup(
     skip_login: bool = typer.Option(False, help="Don't open the browser login"),
@@ -173,7 +182,7 @@ def setup(
     """Guided first-time setup (safe to re-run)."""
     cfg = {**config.DEFAULTS, **config.load()}
     if not CHROME.exists():
-        typer.echo("Google Chrome not found. Install it first: https://www.google.com/chrome/")
+        typer.echo(f"Google Chrome not found at {CHROME}. Install it first: https://www.google.com/chrome/")
         raise typer.Exit(1)
 
     typer.echo("== Cibus budget setup ==")
@@ -181,7 +190,7 @@ def setup(
     pw = typer.prompt("Cibus password (hidden; Enter = keep current)", hide_input=True,
                       default="", show_default=False)
     if pw:
-        config.keychain_set(user, pw)
+        _save_password(user, pw)
     elif not config.keychain_get(user):
         typer.echo("No password stored for this user. Run: cibus-budget password")
         raise typer.Exit(1)
@@ -205,7 +214,7 @@ def setup(
     parse_workdays(cfg["workdays"])  # validate
     config.save(cfg)
     config.bootstrap()
-    typer.echo(f"\nSaved settings: {config.FILE}\nPassword: macOS Keychain (item '{config.SERVICE}')")
+    typer.echo(f"\nSaved settings: {config.FILE}\nPassword: {STORE} (item '{config.SERVICE}')")
 
     if not skip_login:
         typer.echo("\nChrome will open. Log in and enter the OTP code there.")
@@ -219,13 +228,13 @@ def setup(
 
 @app.command()
 def password():
-    """Change the stored Cibus password (Keychain)."""
+    """Change the stored Cibus password."""
     user = config.load().get("user")
     if not user:
         typer.echo("No user yet. Run: cibus-budget setup")
         raise typer.Exit(1)
-    config.keychain_set(user, typer.prompt(f"New password for {user}", hide_input=True))
-    typer.echo("saved to Keychain")
+    _save_password(user, typer.prompt(f"New password for {user}", hide_input=True))
+    typer.echo("saved")
 
 
 @config_app.command("show")
@@ -236,7 +245,7 @@ def config_show():
     has_pw = bool(cfg.get("user")) and config.keychain_get(cfg["user"]) is not None
     typer.echo(f"settings file : {config.FILE}")
     typer.echo(f"username      : {user}   (change: cibus-budget config set user NAME)")
-    typer.echo(f"password      : {'stored' if has_pw else 'NOT stored'} in macOS Keychain, item "
+    typer.echo(f"password      : {'stored' if has_pw else 'NOT stored'} in {STORE}, item "
                f"'{config.SERVICE}'   (change: cibus-budget password)")
     typer.echo(f"session       : {config.HOME / 'token'}  (renew: cibus-budget login)")
     typer.echo(f"daily job     : {'installed' if schedule.is_installed() else 'not installed'}  log: {config.HOME / 'run.log'}")
@@ -262,7 +271,7 @@ def config_set(key: str, value: str):
 
 
 @app.command()
-def uninstall(purge: bool = typer.Option(False, help="Also delete settings, session and Keychain password")):
+def uninstall(purge: bool = typer.Option(False, help="Also delete settings, session and saved password")):
     """Remove the daily job (and with --purge, all saved data)."""
     schedule_remove()
     if purge:
@@ -270,5 +279,5 @@ def uninstall(purge: bool = typer.Option(False, help="Also delete settings, sess
         if user:
             config.keychain_delete(user)
         shutil.rmtree(config.HOME, ignore_errors=True)
-        typer.echo(f"deleted {config.HOME} and Keychain item")
+        typer.echo(f"deleted {config.HOME} and the saved password")
     typer.echo("to remove the program: uv tool uninstall cibus-budget")

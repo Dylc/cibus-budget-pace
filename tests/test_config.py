@@ -54,6 +54,7 @@ class Run:
 
 
 def test_keychain_set_password_not_in_argv(monkeypatch):
+    monkeypatch.setattr(config, "IS_MAC", True)
     seen = {}
 
     def run(argv, **kw):
@@ -70,6 +71,7 @@ def test_keychain_set_password_not_in_argv(monkeypatch):
 
 @pytest.mark.parametrize("bad", ["a\nb", "a\rb", "a\0b"])
 def test_keychain_set_rejects_line_breaks(monkeypatch, bad):
+    monkeypatch.setattr(config, "IS_MAC", True)
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("must not run"))
     with pytest.raises(ValueError):
         config.keychain_set("u", bad)
@@ -78,6 +80,7 @@ def test_keychain_set_rejects_line_breaks(monkeypatch, bad):
 
 
 def test_keychain_set_failure_raises(monkeypatch):
+    monkeypatch.setattr(config, "IS_MAC", True)
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: Run(1, stderr="denied"))
     with pytest.raises(RuntimeError, match="denied"):
         config.keychain_set("u", "p")
@@ -89,11 +92,13 @@ def test_keychain_set_failure_raises(monkeypatch):
     ('password: "dq"uote"\n', 'dq"uote'),
 ])
 def test_keychain_get_parses(monkeypatch, stderr, want):
+    monkeypatch.setattr(config, "IS_MAC", True)
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: Run(0, stderr=stderr))
     assert config.keychain_get("u") == want
 
 
 def test_keychain_get_missing(monkeypatch):
+    monkeypatch.setattr(config, "IS_MAC", True)
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: Run(44))
     assert config.keychain_get("u") is None
 
@@ -108,3 +113,34 @@ def test_legacy_keys_are_renamed_on_load(tmp_path, monkeypatch):
 def test_coerce_accepts_legacy_key():
     assert config.coerce("light", "40") == 40
     assert config.coerce("critical", "0") == 0
+
+
+def test_linux_secret_set_password_on_stdin(monkeypatch):
+    monkeypatch.setattr(config, "IS_MAC", False)
+    seen = {}
+
+    def run(argv, **kw):
+        seen["argv"], seen["input"] = argv, kw.get("input")
+        return Run()
+
+    monkeypatch.setattr(subprocess, "run", run)
+    config.keychain_set("me@x.com", "s3cret pw")
+    assert seen["argv"][:2] == ["secret-tool", "store"]
+    assert "s3cret" not in " ".join(seen["argv"])
+    assert seen["input"] == "s3cret pw"
+
+
+def test_linux_secret_get_and_missing(monkeypatch):
+    monkeypatch.setattr(config, "IS_MAC", False)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: Run(0, stdout="pw"))
+    assert config.keychain_get("u") == "pw"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: Run(1))
+    assert config.keychain_get("u") is None
+
+    def boom(*a, **k):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(subprocess, "run", boom)
+    assert config.keychain_get("u") is None  # no secret-tool: fall back to CIBUS_PASS
+    with pytest.raises(RuntimeError, match="secret-tool"):
+        config.keychain_set("u", "p")

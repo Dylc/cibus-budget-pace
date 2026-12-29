@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import signal
 import subprocess
 import urllib.request
@@ -29,7 +30,9 @@ def send_teams(webhook: str, text: str) -> None:
 
 def mac_notify(text: str, title: str = "Cibus budget", sound: str | None = None,
                subtitle: str | None = None) -> None:
-    """Native macOS notification. Text passed as argv (no shell/AppleScript injection)."""
+    """Native desktop notification (macOS: osascript, Linux: notify-send). Text passed as argv (no injection)."""
+    if not config.IS_MAC:
+        return _linux_notify(text, title, sound, subtitle)
     args, script = [text, title], "display notification (item 1 of argv) with title (item 2 of argv)"
     if subtitle:
         args.append(subtitle)
@@ -39,6 +42,42 @@ def mac_notify(text: str, title: str = "Cibus budget", sound: str | None = None,
         script += f" sound name (item {len(args)} of argv)"
     subprocess.run(["osascript", "-e", "on run argv", "-e", script, "-e", "end run", *args],
                    check=True, timeout=30)
+
+
+# ---- Linux: notify-send / zenity / canberra (all optional, from the desktop's own packages) ----
+_LINUX_SOUND = {"Tink": "message", "Sosumi": "dialog-warning", "Basso": "dialog-error"}  # freedesktop sound ids
+
+
+def _linux_sound(sound: str | None) -> None:
+    exe = shutil.which("canberra-gtk-play")
+    if sound and exe:
+        subprocess.Popen([exe, "-i", _LINUX_SOUND.get(sound, "message")],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _linux_notify(text: str, title: str, sound: str | None, subtitle: str | None, sticky: bool = False) -> None:
+    if not shutil.which("notify-send"):
+        raise RuntimeError("notify-send not found. Install it (Debian/Ubuntu: sudo apt install libnotify-bin)")
+    body = f"{subtitle}\n{text}" if subtitle else text
+    urgency = "critical" if sound == "Basso" else "normal"
+    cmd = ["notify-send", "-a", "Cibus budget", "-u", urgency]
+    if sticky:
+        cmd += ["-t", "0"]
+    _linux_sound(sound)
+    subprocess.run([*cmd, "--", title, body], check=True, timeout=30)
+
+
+def _linux_alert(text: str, title: str, level: str, sound: str | None) -> None:
+    """Sticky dialog until OK. zenity if installed, else a notification that never times out."""
+    exe = shutil.which("zenity")
+    if not exe:
+        return _linux_notify(text, title, sound, None, sticky=True)
+    kind = {"info": "--info", "notice": "--info", "warning": "--warning", "critical": "--error"}[level]
+    _linux_sound(sound)
+    proc = subprocess.Popen([exe, kind, "--no-markup", "--title", title.split(" ", 1)[-1], "--text", text,
+                             "--ok-label", "OK", "--width", "380"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    _track(proc, ok=(0, 1, -15))  # 1 = window closed with the X
 
 
 _TITLES = {
@@ -97,13 +136,25 @@ def _pidfile():
     return config.HOME / "popup.pid"
 
 
+def _track(proc, ok: tuple = (0, -15)) -> None:
+    """Remember the popup pid, wait for the click, forget it. -15 = replaced by a newer popup."""
+    f = _pidfile()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(str(proc.pid))
+    code = proc.wait()  # waits for click
+    if f.exists() and f.read_text() == str(proc.pid):
+        f.unlink(missing_ok=True)
+    if code not in ok:
+        raise RuntimeError(f"popup failed ({code})")
+
+
 def close_old_popups() -> None:
     """An ignored popup from an earlier day would pile up; replace it (tracked by pid, not by name)."""
     f = _pidfile()
     try:
         pid = int(f.read_text())
         cmd = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout
-        if "osascript" in cmd:
+        if "osascript" in cmd or "zenity" in cmd:
             os.kill(pid, signal.SIGTERM)
     except (OSError, ValueError):
         pass
@@ -113,6 +164,8 @@ def close_old_popups() -> None:
 def _popup(level: str, text: str, title: str) -> None:
     """Sticky window; replaces an unclosed one; falls back to a centered native dialog."""
     close_old_popups()
+    if not config.IS_MAC:
+        return _linux_alert(text, title, level, _SOUNDS[level])
     try:
         mac_popup(level, text, title.split(" ", 1)[1], _SOUNDS[level])
     except Exception:
@@ -200,11 +253,4 @@ def mac_popup(level: str, text: str, title: str, sound: str | None = None) -> No
     proc = subprocess.Popen(["osascript", "-l", "JavaScript", "-e", _POPUP_JS, title, text,
                              str(r), str(g), str(b), "1" if dark else "0"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    f = _pidfile()
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(str(proc.pid))
-    code = proc.wait()  # waits for click
-    if f.exists() and f.read_text() == str(proc.pid):
-        f.unlink(missing_ok=True)
-    if code not in (0, -15):  # -15 = replaced by a newer popup
-        raise RuntimeError(f"popup failed ({code})")
+    _track(proc)

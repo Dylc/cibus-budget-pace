@@ -4,9 +4,9 @@ Guidance for AI coding agents working in this repo. User-facing docs are in `REA
 
 ## What this is
 
-`cibus-budget` is a macOS CLI. It fetches the remaining Cibus (Pluxee Israel) budget, counts the
+`cibus-budget` is a macOS and Linux CLI. It fetches the remaining Cibus (Pluxee Israel) budget, counts the
 working days left this month, and warns if the user can't spend it all at their max per day.
-A daily `launchd` job runs it and shows a notification. Python 3.11+, installed with `uv tool install`.
+A daily job (`launchd` on macOS, systemd user timer on Linux) runs it and shows a notification. Python 3.11+, installed with `uv tool install`.
 
 ## Commands
 
@@ -20,9 +20,9 @@ A daily `launchd` job runs it and shows a notification. Python 3.11+, installed 
 
     src/cibus_budget/
       calc.py     pure math: working days, off days (holidays/Purim/Hanukkah), levels. No I/O. Tested.
-      config.py   ~/.cibus-budget/config.toml, .env loading, Keychain access (`security` CLI)
+      config.py   ~/.cibus-budget/config.toml, .env loading, password store (`security` on macOS, `secret-tool` on Linux)
       fetch.py    login (visible Chrome) + headless auto-login + balance API call
-      notify.py   macOS notification, colored popup (JXA), Teams webhook
+      notify.py   desktop notification (osascript / notify-send), popup (JXA on macOS, zenity on Linux), Teams webhook
       cli.py      typer commands: check, login, setup, password, config, schedule-*, uninstall
     scripts/inspect_session.py   debugging helper, prints cookie names only
 
@@ -50,7 +50,8 @@ A daily `launchd` job runs it and shows a notification. Python 3.11+, installed 
 - **Notification styles** (`notify_style`): `hybrid` (default: banner for info/notice, sticky popup for
   warning/critical), `native`, `popup`. The popup is a JXA/AppKit window; the pid is stored in
   `~/.cibus-budget/popup.pid` so a new popup replaces an unclosed one.
-- **Schedule:** `schedule-install` writes `~/Library/LaunchAgents/com.cibus-budget.daily.plist`
+- **Schedule (Linux):** `schedule-install` writes `~/.config/systemd/user/cibus-budget.{service,timer}` and enables the timer.
+- **Schedule (macOS):** `schedule-install` writes `~/Library/LaunchAgents/com.cibus-budget.daily.plist`
   (fixed label). Time/workdays come from `config.toml`; the job runs `check --notify` in `~/.cibus-budget`.
 
 ## Rules
@@ -72,5 +73,5 @@ A daily `launchd` job runs it and shows a notification. Python 3.11+, installed 
 
 - You can't see the screen. Popup position and colors, and whether a banner appeared, need the user to confirm.
 - `login` needs the user's OTP. A real fresh-machine test needs another Mac.
-- Linux and Windows are not supported (README has manual notes only). Teams delivery (`--via teams`)
+- The Linux code paths (`secret-tool`, `notify-send`, `zenity`, systemd timer) are unit-tested with mocks only; they have never run on a real Linux desktop. Windows is not supported (README has manual notes only). Teams delivery (`--via teams`)
   needs a Workflows webhook and has never been tested end to end.
