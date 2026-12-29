@@ -2,23 +2,21 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
-import sys
 from datetime import date
 from pathlib import Path
 from typing import Optional
 
 import typer
 
-from . import config
+from . import config, fetch, notify, schedule
 from .calc import LEVELS, compute, is_working_day, off_days, parse_workdays, working_days_left
 
 app = typer.Typer(add_completion=False, help="Cibus budget vs working days left.")
 config_app = typer.Typer(help="Show or change settings.")
 app.add_typer(config_app, name="config")
 
-PLIST = Path.home() / "Library" / "LaunchAgents" / "com.cibus-budget.daily.plist"
-LABEL = "com.cibus-budget.daily"
 CHROME = Path("/Applications/Google Chrome.app")
 
 
@@ -27,17 +25,11 @@ def _main():
     config.bootstrap()  # env > .env > config.toml; runs before options are parsed
 
 
-def _exe() -> str:
-    return str(Path(sys.executable).parent / "cibus-budget")
-
-
 # ------------------------------------------------------------------ login / check
 @app.command()
 def login():
     """One-time visible login (handles 2FA), saves session."""
-    from .fetch import login as _login
-
-    _login()
+    fetch.login()
 
 
 @app.command()
@@ -77,25 +69,21 @@ def check(
     if notify and not simulate and not force and not is_working_day(date.today(), wd, off):
         raise typer.Exit(0)  # scheduled run on a non-working day: stay silent
     if balance is None:
-        from .fetch import fetch_balance
-
-        balance = fetch_balance(debug)
+        balance = fetch.fetch_balance(debug)
     days = working_days_left(date.today(), wd, include_today, off)
     r = compute(balance, days, max_per_day, light, strong)
     msg = r.brief()
     typer.echo(json.dumps(r.as_dict()) if as_json else msg)
     if notify and (r.level == "danger" or r.needed_per_day >= notify_threshold):
-        from . import notify as n
-
         if via == "mac":
             sticky = style == "popup" or (style == "hybrid" and r.level in ("strong", "danger"))
-            n.notify_popup(r) if sticky else n.notify_mac(r)
+            notify.notify_popup(r) if sticky else notify.notify_mac(r)
         elif via == "teams":
             hook = os.getenv("CIBUS_TEAMS_WEBHOOK")
             if not hook:
                 typer.echo("CIBUS_TEAMS_WEBHOOK not set", err=True)
                 raise typer.Exit(2)
-            n.send_teams(hook, msg)
+            notify.send_teams(hook, msg)
         else:
             typer.echo(f"unknown --via {via}; use mac|teams", err=True)
             raise typer.Exit(2)
@@ -104,38 +92,11 @@ def check(
 
 # ------------------------------------------------------------------ schedule
 def _install_schedule() -> str:
-    """(Re)install the launchd job from config.toml. Returns a one-line summary."""
-    import plistlib
-
-    cfg = {**config.DEFAULTS, **config.load()}
-    hh, mm = (int(x) for x in str(cfg["time"]).split(":"))
-    log = config.HOME / "run.log"
-    plist = {
-        "Label": LABEL,
-        "ProgramArguments": [_exe(), "check", "--notify"],  # all settings come from config.toml
-        "WorkingDirectory": str(config.HOME),
-        "StartCalendarInterval": [
-            {"Weekday": (d + 1) % 7, "Hour": hh, "Minute": mm}
-            for d in sorted(parse_workdays(cfg["workdays"]))
-        ],
-        "StandardOutPath": str(log),
-        "StandardErrorPath": str(log),
-    }
-    config.HOME.mkdir(parents=True, exist_ok=True)
-    PLIST.parent.mkdir(parents=True, exist_ok=True)
-    with PLIST.open("wb") as f:
-        plistlib.dump(plist, f)
-    gui = f"gui/{os.getuid()}"
     try:
-        subprocess.run(["launchctl", "bootout", gui, str(PLIST)], capture_output=True)
-        r = subprocess.run(["launchctl", "bootstrap", gui, str(PLIST)], capture_output=True, text=True)
-    except FileNotFoundError:
-        typer.echo("launchctl not found. The daily job needs macOS.", err=True)
+        return schedule.install()
+    except schedule.ScheduleError as e:
+        typer.echo(str(e), err=True)
         raise typer.Exit(1)
-    if r.returncode != 0:
-        typer.echo(f"launchctl bootstrap failed: {(r.stderr or r.stdout).strip()[:200]}", err=True)
-        raise typer.Exit(1)
-    return f"daily {cfg['time']} on {cfg['workdays']}. log: {log}"
 
 
 @app.command("schedule-install")
@@ -162,17 +123,13 @@ def schedule_install(
     typer.echo("installed: " + _install_schedule())
     if run_now:
         typer.echo("your current state:")
-        subprocess.run([_exe(), "check", "--notify", "--notify-threshold", "0", "--force"])
+        subprocess.run([schedule.exe(), "check", "--notify", "--notify-threshold", "0", "--force"])
 
 
 @app.command("schedule-remove")
 def schedule_remove():
     """Remove the daily job."""
-    try:
-        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}", str(PLIST)], capture_output=True)
-    except FileNotFoundError:
-        pass  # not macOS: nothing was loaded
-    PLIST.unlink(missing_ok=True)
+    schedule.remove()
     typer.echo("removed")
 
 
@@ -221,13 +178,11 @@ def setup(
 
     if not skip_login:
         typer.echo("\nChrome will open. Log in and enter the OTP code there.")
-        from .fetch import login as _login
-
-        _login()
+        fetch.login()
     if not skip_schedule:
         typer.echo("\ninstalled: " + _install_schedule())
     typer.echo("\nYour current state:")
-    subprocess.run([_exe(), "check"] + ([] if skip_schedule else ["--notify", "--notify-threshold", "0", "--force"]))
+    subprocess.run([schedule.exe(), "check"] + ([] if skip_schedule else ["--notify", "--notify-threshold", "0", "--force"]))
     typer.echo("\nDone. Change anything later: cibus-budget config show")
 
 
@@ -253,7 +208,7 @@ def config_show():
     typer.echo(f"password      : {'stored' if has_pw else 'NOT stored'} in macOS Keychain, item "
                f"'{config.SERVICE}'   (change: cibus-budget password)")
     typer.echo(f"session       : {config.HOME / 'token'}  (renew: cibus-budget login)")
-    typer.echo(f"daily job     : {'installed' if PLIST.exists() else 'not installed'}  log: {config.HOME / 'run.log'}")
+    typer.echo(f"daily job     : {'installed' if schedule.is_installed() else 'not installed'}  log: {config.HOME / 'run.log'}")
     typer.echo("settings:")
     for k in config.DEFAULTS:
         typer.echo(f"  {k:13} = {cfg[k]}")
@@ -270,7 +225,7 @@ def config_set(key: str, value: str):
         raise typer.Exit(2)
     config.update(**{key: v})
     typer.echo(f"{key} = {v}")
-    if key in ("time", "workdays") and PLIST.exists():
+    if key in ("time", "workdays") and schedule.is_installed():
         typer.echo("daily job updated: " + _install_schedule())
 
 
@@ -279,8 +234,6 @@ def uninstall(purge: bool = typer.Option(False, help="Also delete settings, sess
     """Remove the daily job (and with --purge, all saved data)."""
     schedule_remove()
     if purge:
-        import shutil
-
         user = config.load().get("user")
         if user:
             config.keychain_delete(user)

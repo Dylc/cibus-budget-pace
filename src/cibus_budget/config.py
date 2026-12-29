@@ -6,7 +6,10 @@ import json
 import os
 import subprocess
 import tomllib
+from datetime import date
 from pathlib import Path
+
+from .calc import parse_workdays
 
 HOME = Path(os.getenv("CIBUS_HOME", Path.home() / ".cibus-budget"))
 FILE = HOME / "config.toml"
@@ -74,13 +77,9 @@ def coerce(key: str, raw: str):
     if key == "time":
         return _norm_time(raw)
     if key == "workdays":
-        from .calc import parse_workdays
-
         parse_workdays(raw)
         return raw.lower()
     if key == "off_dates":
-        from datetime import date
-
         try:
             for part in filter(None, (p.strip() for p in raw.split(","))):
                 date.fromisoformat(part)

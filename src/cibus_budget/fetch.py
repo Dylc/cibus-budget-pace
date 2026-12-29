@@ -1,5 +1,5 @@
-"""Login once in a visible browser (you type creds + OTP). Token cookie is saved,
-then balance is fetched via plain HTTP -- no browser needed on later runs."""
+"""Fetch the Cibus balance. A login (visible, or headless with the saved password) saves the
+site token cookie to a file; the balance is then read with plain HTTP, no browser needed."""
 from __future__ import annotations
 
 import json
@@ -9,65 +9,77 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-WEB = "https://consumers.pluxee.co.il"
-API = os.getenv("CIBUS_API", "https://api.consumers.pluxee.co.il")
 from . import config
 
+WEB = "https://consumers.pluxee.co.il"
+API = os.getenv("CIBUS_API", "https://api.consumers.pluxee.co.il")
 TOKEN_FILE = Path(os.getenv("CIBUS_TOKEN_FILE", config.HOME / "token"))
+PROFILE = TOKEN_FILE.parent / "browser-profile"
 LOGIN_TIMEOUT = 300
+_ARGS = ["--disable-blink-features=AutomationControlled"]
+
+
+def _launch(p, headless: bool, fallback: bool):
+    """Persistent browser context. Real Chrome is less likely to be flagged as a bot;
+    bundled Chromium is only a fallback (visible login only)."""
+    PROFILE.mkdir(parents=True, exist_ok=True)
+    kw = dict(headless=headless, args=_ARGS, ignore_default_args=["--enable-automation"])
+    try:
+        return p.chromium.launch_persistent_context(str(PROFILE), channel="chrome", **kw)
+    except Exception:
+        if not fallback:
+            raise
+        print("real Chrome not found, using bundled Chromium")
+        return p.chromium.launch_persistent_context(str(PROFILE), **kw)
+
+
+def _wait_token(ctx, timeout: float) -> dict | None:
+    """Poll the browser cookies until the site's token cookie shows up."""
+    deadline = time.time() + timeout
+    while True:
+        t = next(({"cookie": c["name"], "value": c["value"]} for c in ctx.cookies()
+                  if c["name"].startswith("token") and c["value"]), None)
+        if t or time.time() >= deadline:
+            return t
+        time.sleep(1)
+
+
+def _save_token(t: dict) -> None:
+    TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    TOKEN_FILE.write_text(json.dumps(t))
+    TOKEN_FILE.chmod(0o600)
 
 
 def login() -> None:
+    """Visible login: you type credentials and the OTP, the token is saved."""
     from playwright.sync_api import sync_playwright
 
-    TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
-    profile = TOKEN_FILE.parent / "browser-profile"
     with sync_playwright() as p:
-        kw = dict(headless=False, args=["--disable-blink-features=AutomationControlled"],
-                  ignore_default_args=["--enable-automation"])
-        try:  # prefer real Chrome: less likely to be flagged as a bot
-            ctx = p.chromium.launch_persistent_context(str(profile), channel="chrome", **kw)
-        except Exception:
-            print("real Chrome not found, using bundled Chromium")
-            ctx = p.chromium.launch_persistent_context(str(profile), **kw)
+        ctx = _launch(p, headless=False, fallback=True)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         page.goto(WEB)
         print("Log in in the browser (incl. OTP). Waiting for token...")
-        deadline, token = time.time() + LOGIN_TIMEOUT, None
-        while time.time() < deadline and not token:
-            token = next(({"cookie": c["name"], "value": c["value"]} for c in ctx.cookies()
-                          if c["name"].startswith("token") and c["value"]), None)
-            time.sleep(1)
+        token = _wait_token(ctx, LOGIN_TIMEOUT)
         ctx.close()
     if not token:
         raise SystemExit("no token cookie seen; login didn't complete")
-    TOKEN_FILE.write_text(json.dumps(token))
-    TOKEN_FILE.chmod(0o600)
+    _save_token(token)
     print(f"token saved: {TOKEN_FILE}")
 
 
-def _load_env() -> None:
-    config.bootstrap()
-
-
 def _auto_login(debug: bool = False) -> bool:
-    """Headless login with CIBUS_USER/CIBUS_PASS using the saved profile (device cookie may skip OTP).
-    Returns False if OTP/extra step needed."""
+    """Headless login with the stored username/password and the saved profile (device cookie may
+    skip OTP). Returns False if OTP or an extra step is needed."""
     from playwright.sync_api import sync_playwright
 
-    _load_env()
+    config.bootstrap()
     user, pw = os.getenv("CIBUS_USER"), os.getenv("CIBUS_PASS")
     if user and not pw:
         pw = config.keychain_get(user)
     if not (user and pw):
         return False
-    profile = TOKEN_FILE.parent / "browser-profile"
-    profile.mkdir(parents=True, exist_ok=True)
-    t = None
     with sync_playwright() as p:
-        ctx = p.chromium.launch_persistent_context(
-            str(profile), channel="chrome", headless=True,
-            args=["--disable-blink-features=AutomationControlled"])
+        ctx = _launch(p, headless=True, fallback=False)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         page.goto(WEB + "/login", wait_until="domcontentloaded")
         page.wait_for_timeout(3000)
@@ -79,11 +91,7 @@ def _auto_login(debug: bool = False) -> bool:
             if not box.is_checked():
                 page.locator("label[for=remember-me-checkbox]").click()
             page.get_by_role("button", name="כניסה").click()
-        deadline = time.time() + 30
-        while time.time() < deadline and not t:
-            t = next(({"cookie": c["name"], "value": c["value"]} for c in ctx.cookies()
-                      if c["name"].startswith("token") and c["value"]), None)
-            time.sleep(1)
+        t = _wait_token(ctx, 30)
         if not t and debug:
             Path("debug").mkdir(exist_ok=True)
             page.screenshot(path="debug/login_fail.png")
@@ -91,8 +99,7 @@ def _auto_login(debug: bool = False) -> bool:
         ctx.close()
     if not t:
         return False
-    TOKEN_FILE.write_text(json.dumps(t))
-    TOKEN_FILE.chmod(0o600)
+    _save_token(t)
     return True
 
 

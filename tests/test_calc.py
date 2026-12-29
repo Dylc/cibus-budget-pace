@@ -91,3 +91,15 @@ def test_coerce_ok(key, raw, want):
 def test_coerce_bad(key, raw):
     with pytest.raises(ValueError):
         config.coerce(key, raw)
+
+
+def test_build_plist():
+    from pathlib import Path
+
+    from cibus_budget import schedule
+
+    p = schedule.build_plist({"time": "08:45", "workdays": "sun,thu"}, "/x/cibus-budget", Path("/h"))
+    assert p["ProgramArguments"] == ["/x/cibus-budget", "check", "--notify"]
+    assert p["StartCalendarInterval"] == [{"Weekday": 4, "Hour": 8, "Minute": 45},   # thu (launchd: 0 = Sunday)
+                                          {"Weekday": 0, "Hour": 8, "Minute": 45}]
+    assert p["StandardOutPath"] == "/h/run.log"

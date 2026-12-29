@@ -2,7 +2,12 @@
 from __future__ import annotations
 
 import json
+import os
+import signal
+import subprocess
 import urllib.request
+
+from . import config
 
 
 def send_teams(webhook: str, text: str) -> None:
@@ -25,8 +30,6 @@ def send_teams(webhook: str, text: str) -> None:
 def mac_notify(text: str, title: str = "Cibus budget", sound: str | None = None,
                subtitle: str | None = None) -> None:
     """Native macOS notification. Text passed as argv (no shell/AppleScript injection)."""
-    import subprocess
-
     args, script = [text, title], "display notification (item 1 of argv) with title (item 2 of argv)"
     if subtitle:
         args.append(subtitle)
@@ -74,8 +77,6 @@ def notify_mac(r) -> None:
 
 def mac_alert(text: str, title: str, style: str, sound: str | None = None) -> None:
     """Sticky dialog: stays on screen until user clicks OK (macOS can't color it; emoji+icon used)."""
-    import subprocess
-
     if sound:
         subprocess.Popen(["afplay", f"/System/Library/Sounds/{sound}.aiff"])
     subprocess.run(
@@ -91,17 +92,11 @@ _ALERT_STYLE = {"ok": "informational", "light": "informational", "strong": "warn
 
 
 def _pidfile():
-    from . import config
-
     return config.HOME / "popup.pid"
 
 
 def close_old_popups() -> None:
     """An ignored popup from an earlier day would pile up; replace it (tracked by pid, not by name)."""
-    import os
-    import signal
-    import subprocess
-
     f = _pidfile()
     try:
         pid = int(f.read_text())
@@ -174,8 +169,6 @@ _COLORS = {
 
 
 def mac_popup(level: str, text: str, title: str, sound: str | None = None) -> None:
-    import subprocess
-
     if sound:
         subprocess.Popen(["afplay", f"/System/Library/Sounds/{sound}.aiff"])
     r, g, b, dark = _COLORS[level]
