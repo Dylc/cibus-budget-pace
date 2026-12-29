@@ -141,8 +141,7 @@ minutes first.
 
 ## Q&A
 
-<details>
-<summary>Does this work on Linux? Mac? Windows?</summary>
+### Does this work on Linux? Mac? Windows?
 
 - **macOS**: yes. This is the only supported system. It needs Google Chrome.
 - **Linux**: not yet. There is no desktop notification and no `setup`, and the password is kept in the macOS Keychain. You can still run `check` yourself with cron and get the result in Teams.
@@ -170,10 +169,33 @@ To change the time: `schtasks /change /tn cibus-budget /st 09:30`.
 > [!WARNING]
 > Teams delivery (`--via teams`) needs a Workflows webhook and has not been tested end to end.
 
-</details>
+### How do I check my budget now?
 
-<details>
-<summary>Where are my username and password? How do I change them?</summary>
+```bash
+cibus-budget check                  # fetch the balance and print the status
+cibus-budget check --notify         # also show the notification
+cibus-budget check --balance 60     # no network: use this balance
+cibus-budget check --json           # machine-readable output
+```
+
+Exit code is 1 when the level is critical. The daily job runs `check --notify` for you.
+
+### How do I preview the warnings?
+
+`--simulate` fakes a level, so you see the real notification without waiting for your balance to drop:
+
+```bash
+cibus-budget check --simulate info --notify --notify-threshold 0
+cibus-budget check --simulate notice --notify --notify-threshold 0
+cibus-budget check --simulate warning --notify --notify-threshold 0
+cibus-budget check --simulate critical --notify --notify-threshold 0
+```
+
+`--notify-threshold 0` makes sure it shows. Without a fetch, use `--balance` to try your own numbers,
+for example `cibus-budget check --balance 900 --notify --notify-threshold 0`. Try another look with
+`--style native` or `--style popup`.
+
+### Where are my username and password? How do I change them?
 
 | what | where it is saved | how to change |
 |---|---|---|
@@ -188,29 +210,20 @@ To change the time: `schtasks /change /tn cibus-budget /st 09:30`.
 - Wrong password? Run `cibus-budget password`, then `cibus-budget check` to test.
 - Changed the username? Also run `cibus-budget password`, because the Keychain item belongs to the username.
 
-</details>
-
-<details>
-<summary>Does it send my data anywhere?</summary>
+### Does it send my data anywhere?
 
 No. It talks only to Pluxee (`consumers.pluxee.co.il` and `api.consumers.pluxee.co.il`), the same
 servers the Cibus website uses. Your password goes only into the Pluxee login form. There is no
 telemetry and no other server. The one optional exception is `--via teams`, which posts the status
 text (not your password or token) to the webhook you set.
 
-</details>
-
-<details>
-<summary>How does login work?</summary>
+### How does login work?
 
 - `login` opens Chrome with a saved profile. You enter the OTP.
 - The site token lasts 24 hours. When it expires, `check` logs in again by itself, headless, with your saved username and password.
 - A "remember this device" cookie (about 30 days) skips the OTP. When it expires, the automatic login fails and you get a "Cibus login needed" notification. Run `cibus-budget login` again.
 
-</details>
-
-<details>
-<summary>I got no notification</summary>
+### I got no notification
 
 Most often there is nothing to show: by default you are notified only when you need 50 NIS/day or
 more (see [Notifications](#notifications)). Test it with:
@@ -229,10 +242,7 @@ If that shows nothing either:
 If the check cannot read your balance, you get a "Check failed" or "Cibus login needed" notification
 instead (see [How does login work?](#qa)).
 
-</details>
-
-<details>
-<summary>How are days left counted?</summary>
+### How are days left counted?
 
 Today counts, if it is a working day. Working days are `workdays` (default Sunday to Thursday),
 minus Purim and Hanukkah (on by default) and, if you turn it on, official Israeli holidays
@@ -241,10 +251,7 @@ values.
 
 Need per day = balance ÷ days left. That number decides the level.
 
-</details>
-
-<details>
-<summary>How do I change the daily time?</summary>
+### How do I change the daily time?
 
 ```bash
 cibus-budget config set time 08:45    # or: cibus-budget schedule-install --time 08:45
@@ -255,10 +262,7 @@ That updates the daily job right away. `workdays` works the same way. The job is
 `~/Library/LaunchAgents/com.cibus-budget.daily.plist`. If the laptop is asleep at that time, it runs
 when the laptop wakes up. If the laptop is off all day, that day is skipped.
 
-</details>
-
-<details>
-<summary>How do I update?</summary>
+### How do I update?
 
 ```bash
 uv tool upgrade cibus-budget
@@ -267,10 +271,7 @@ uv tool upgrade cibus-budget
 Your settings, password, login session and daily job are kept. If the daily job ever stops
 working after an update, run `cibus-budget schedule-install` to rewrite it.
 
-</details>
-
-<details>
-<summary>How do I delete it?</summary>
+### How do I delete it?
 
 ```bash
 cibus-budget uninstall --purge
@@ -282,8 +283,6 @@ profile, log) and deletes the password from the macOS Keychain. The second remov
 
 Without `--purge`, `uninstall` only removes the daily job and keeps your data, which is useful if you
 plan to reinstall.
-
-</details>
 
 ## Contributing and license
 
