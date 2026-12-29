@@ -60,3 +60,34 @@ def test_config_roundtrip(tmp_path, monkeypatch):
     assert cfg == {"user": "a@b.c", "time": "08:45", "skip_holidays": True, "max_per_day": 120}
     assert config.coerce("skip_holidays", "yes") is True
     assert config.coerce("max_per_day", "90") == 90
+
+
+def test_notify_threshold_always():
+    from cibus_budget import config
+
+    assert config.coerce("notify_threshold", "always") == 0
+    assert config.coerce("notify_threshold", "80") == 80
+
+
+import pytest
+
+from cibus_budget import config
+
+
+@pytest.mark.parametrize("key,raw,want", [
+    ("time", "8:5", "08:05"), ("workdays", "Sun,Mon", "sun,mon"), ("via", "TEAMS", "teams"),
+    ("notify_style", "popup", "popup"), ("max_per_day", "120", 120), ("skip_holidays", "off", False),
+    ("off_dates", "2026-12-30, 2027-01-05", "2026-12-30, 2027-01-05"),
+])
+def test_coerce_ok(key, raw, want):
+    assert config.coerce(key, raw) == want
+
+
+@pytest.mark.parametrize("key,raw", [
+    ("time", "25:99"), ("time", "abc"), ("workdays", "funday"), ("via", "slack"),
+    ("notify_style", "loud"), ("max_per_day", "lots"), ("max_per_day", "-5"),
+    ("skip_holidays", "maybe"), ("off_dates", "tomorrow"), ("nope", "1"),
+])
+def test_coerce_bad(key, raw):
+    with pytest.raises(ValueError):
+        config.coerce(key, raw)

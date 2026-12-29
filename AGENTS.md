@@ -1,0 +1,73 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repo. User-facing docs are in `README.md`.
+
+## What this is
+
+`cibus-budget` is a macOS CLI. It fetches the remaining Cibus (Pluxee Israel) budget, counts the
+working days left this month, and warns if the user can't spend it all at their max per day.
+A daily `launchd` job runs it and shows a notification. Python 3.11+, installed with `uv tool install`.
+
+## Commands
+
+    python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
+    .venv/bin/pytest                       # unit tests (calc + config only)
+    .venv/bin/cibus-budget check --balance 60            # no network
+    .venv/bin/cibus-budget check --simulate danger --notify --notify-threshold 0
+
+## Layout
+
+    src/cibus_budget/
+      calc.py     pure math: working days, off days (holidays/Purim/Hanukkah), levels. No I/O. Tested.
+      config.py   ~/.cibus-budget/config.toml, .env loading, Keychain access (`security` CLI)
+      fetch.py    login (visible Chrome) + headless auto-login + balance API call
+      notify.py   macOS notification, colored popup (JXA), Teams webhook
+      cli.py      typer commands: check, login, setup, password, config, schedule-*, uninstall
+    scripts/inspect_session.py   debugging helper, prints cookie names only
+
+## How it works (non-obvious parts)
+
+- **No official API.** `fetch.py` uses the internal API the Pluxee web app uses:
+  `GET https://api.consumers.pluxee.co.il/api/prx_user_info.py?version=0`, field `budget_balance`.
+  It can change without notice.
+- **Auth:** after login the site sets a cookie named `token_<uuid>` (not `token`). The request needs
+  cookie `token=<value>` **and** header `application-id: <uuid in UPPERCASE>`. Without the header the
+  API returns `code 726 "Empty values is not permitted"`.
+- **Token lasts 24h.** On failure `fetch_balance` calls `auto_login()`: headless Chrome, fills the
+  login form with the stored username/password, using the saved browser profile. A "remember device"
+  cookie (~30 days) skips the OTP. When it expires auto-login fails and the user must run `login`.
+- **Login page:** `networkidle` never fires on `/login` (trackers). Use `domcontentloaded` +
+  `wait_for_selector("#user")`. Form ids: `#user`, `#password`, `#remember-me-checkbox`, button "כניסה".
+- **Chrome:** uses the real installed Chrome (`channel="chrome"`) with automation flags off.
+  Bundled Chromium is only a fallback; it was flagged as a bot during manual testing.
+- **Config priority:** CLI option > env var > `.env` > `config.toml` > default. `cli._main` calls
+  `config.bootstrap()` in the Typer callback so env vars exist before options are parsed.
+- **Levels** come from NIS needed per day (`balance / days_left`): `light` >= 50, `strong` >= 80,
+  `danger` >= max per day. Notify only if `need >= notify_threshold` (0 = always) or level is danger.
+- **Notification styles** (`notify_style`): `hybrid` (default: banner for ok/light, sticky popup for
+  strong/danger), `native`, `popup`. The popup is a JXA/AppKit window; the pid is stored in
+  `~/.cibus-budget/popup.pid` so a new popup replaces an unclosed one.
+- **Schedule:** `schedule-install` writes `~/Library/LaunchAgents/com.cibus-budget.daily.plist`
+  (fixed label). Time/workdays come from `config.toml`; the job runs `check --notify` in `~/.cibus-budget`.
+
+## Rules
+
+- **Never print, log, commit or paste secrets.** The password lives only in the macOS Keychain (item
+  `cibus-budget`) or the user's own `.env` (gitignored). Don't read `~/.cibus-budget/token` or print cookie
+  values. `scripts/inspect_session.py` prints names and lengths only; keep it that way.
+- **Don't touch the user's real login or job while testing.** Use a sandbox:
+  `CIBUS_HOME=/tmp/x CIBUS_KEYCHAIN_SERVICE=cibus-budget-TEST`, and clean up the Keychain test item.
+  `schedule-install` / `config set time` replace the real job (fixed label), so don't run them in tests.
+  `setup --skip-login --skip-schedule` is safe in a sandbox.
+- **Don't kill processes by name** (`pkill -f`). It matches your own shell. Track pids.
+- Keep `calc.py` free of I/O and keep it covered by tests. Add a test for any change to level or
+  working-day logic.
+- Output stays short ("caveman mode"). Don't add chatty messages to `check`.
+- Don't commit or push unless asked. The remote is `git@github.com:Dylc/cibus-budget.git`, branch `master`.
+
+## Limits of what you can verify
+
+- You can't see the screen. Popup position and colors, and whether a banner appeared, need the user to confirm.
+- `login` needs the user's OTP. A real fresh-machine test needs another Mac.
+- Linux and Windows are not supported (README has manual notes only). Teams delivery (`--via teams`)
+  needs a Workflows webhook and has never been tested end to end.

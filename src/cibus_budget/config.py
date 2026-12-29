@@ -22,14 +22,16 @@ DEFAULTS: dict = {
     "time": "10:30",
     "light": 50,
     "strong": 80,
-    "min_level": "ok",
+    "notify_threshold": 50,  # notify only if you need >= this NIS/day. 0 = always
     "via": "mac",
+    "notify_style": "hybrid",  # hybrid | native | popup
 }
 ENV_MAP = {
     "user": "CIBUS_USER", "max_per_day": "CIBUS_MAX_PER_DAY", "workdays": "CIBUS_WORKDAYS",
     "skip_holidays": "CIBUS_SKIP_HOLIDAYS", "skip_purim": "CIBUS_SKIP_PURIM",
     "skip_hanukkah": "CIBUS_SKIP_HANUKKAH", "off_dates": "CIBUS_OFF_DATES", "time": "CIBUS_TIME", "light": "CIBUS_LIGHT",
-    "strong": "CIBUS_STRONG", "min_level": "CIBUS_MIN_LEVEL", "via": "CIBUS_NOTIFY_VIA",
+    "strong": "CIBUS_STRONG", "notify_threshold": "CIBUS_NOTIFY_THRESHOLD", "via": "CIBUS_NOTIFY_VIA",
+    "notify_style": "CIBUS_NOTIFY_STYLE",
 }
 
 
@@ -48,15 +50,63 @@ def save(cfg: dict) -> None:
     FILE.chmod(0o600)
 
 
+CHOICES = {"via": ("mac", "teams"), "notify_style": ("hybrid", "native", "popup")}
+
+
+def _norm_time(raw: str) -> str:
+    try:
+        h, m = raw.strip().split(":")
+        h, m = int(h), int(m)
+    except ValueError:
+        raise ValueError(f"bad time {raw!r}; use HH:MM, e.g. 08:45") from None
+    if not (0 <= h <= 23 and 0 <= m <= 59):
+        raise ValueError(f"bad time {raw!r}; hour 0-23, minute 0-59")
+    return f"{h:02d}:{m:02d}"
+
+
 def coerce(key: str, raw: str):
+    """Parse and validate a setting. Raises ValueError with a short message."""
     if key not in ENV_MAP:
         raise ValueError(f"unknown key {key!r}; valid: {', '.join(ENV_MAP)}")
+    raw = raw.strip()
+    if key == "notify_threshold" and raw.lower() == "always":
+        return 0
+    if key == "time":
+        return _norm_time(raw)
+    if key == "workdays":
+        from .calc import parse_workdays
+
+        parse_workdays(raw)
+        return raw.lower()
+    if key == "off_dates":
+        from datetime import date
+
+        try:
+            for part in filter(None, (p.strip() for p in raw.split(","))):
+                date.fromisoformat(part)
+        except ValueError:
+            raise ValueError(f"bad off_dates {raw!r}; use YYYY-MM-DD,YYYY-MM-DD") from None
+        return raw
+    if key in CHOICES:
+        v = raw.lower()
+        if v not in CHOICES[key]:
+            raise ValueError(f"bad {key} {raw!r}; use {' | '.join(CHOICES[key])}")
+        return v
     default = DEFAULTS.get(key, "")
     if isinstance(default, bool):
-        return raw.strip().lower() in ("1", "true", "yes", "on")
+        v = raw.lower()
+        if v not in ("1", "true", "yes", "on", "0", "false", "no", "off"):
+            raise ValueError(f"bad {key} {raw!r}; use true|false")
+        return v in ("1", "true", "yes", "on")
     if isinstance(default, int):
-        return int(float(raw))
-    return raw.strip()
+        try:
+            n = float(raw)
+        except ValueError:
+            raise ValueError(f"bad {key} {raw!r}; need a number") from None
+        if n < 0:
+            raise ValueError(f"bad {key} {raw!r}; must be >= 0")
+        return int(n) if n.is_integer() else n
+    return raw
 
 
 def update(**kv) -> dict:

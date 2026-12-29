@@ -42,25 +42,28 @@ def login():
 
 @app.command()
 def check(
-    max_per_day: float = typer.Option(100, envvar="CIBUS_MAX_PER_DAY"),
-    workdays: str = typer.Option("sun,mon,tue,wed,thu", envvar="CIBUS_WORKDAYS"),
-    skip_holidays: bool = typer.Option(False, "--skip-holidays", envvar="CIBUS_SKIP_HOLIDAYS",
+    max_per_day: float = typer.Option(config.DEFAULTS["max_per_day"], envvar="CIBUS_MAX_PER_DAY"),
+    workdays: str = typer.Option(config.DEFAULTS["workdays"], envvar="CIBUS_WORKDAYS"),
+    skip_holidays: bool = typer.Option(config.DEFAULTS["skip_holidays"], "--skip-holidays", envvar="CIBUS_SKIP_HOLIDAYS",
                                        help="Skip official Israeli holidays"),
-    skip_purim: bool = typer.Option(True, "--skip-purim/--no-skip-purim", envvar="CIBUS_SKIP_PURIM"),
-    skip_hanukkah: bool = typer.Option(True, "--skip-hanukkah/--no-skip-hanukkah",
+    skip_purim: bool = typer.Option(config.DEFAULTS["skip_purim"], "--skip-purim/--no-skip-purim", envvar="CIBUS_SKIP_PURIM"),
+    skip_hanukkah: bool = typer.Option(config.DEFAULTS["skip_hanukkah"], "--skip-hanukkah/--no-skip-hanukkah",
                                        envvar="CIBUS_SKIP_HANUKKAH", help="Skip the 8 days of Hanukkah"),
-    off_dates: str = typer.Option("", envvar="CIBUS_OFF_DATES", help="Extra days off: YYYY-MM-DD,YYYY-MM-DD"),
+    off_dates: str = typer.Option(config.DEFAULTS["off_dates"], envvar="CIBUS_OFF_DATES", help="Extra days off: YYYY-MM-DD,YYYY-MM-DD"),
     include_today: bool = typer.Option(True, "--include-today/--exclude-today"),
     balance: Optional[float] = typer.Option(None, help="Skip fetch, use this balance (testing)"),
     as_json: bool = typer.Option(False, "--json"),
     debug: bool = typer.Option(False, help="Print raw budget fields"),
     notify: bool = typer.Option(False, "--notify", help="Send result as notification"),
-    via: str = typer.Option("mac", "--via", envvar="CIBUS_NOTIFY_VIA", help="mac | teams"),
-    min_level: str = typer.Option("ok", "--min-level", envvar="CIBUS_MIN_LEVEL",
-                                  help="With --notify: only notify at this level or worse (ok|light|strong|danger)"),
-    light: float = typer.Option(50, envvar="CIBUS_LIGHT", help="Light warning when need/day >= this"),
-    strong: float = typer.Option(80, envvar="CIBUS_STRONG", help="Strong warning when need/day >= this"),
+    via: str = typer.Option(config.DEFAULTS["via"], "--via", envvar="CIBUS_NOTIFY_VIA", help="mac | teams"),
+    notify_threshold: float = typer.Option(config.DEFAULTS["notify_threshold"], "--notify-threshold", envvar="CIBUS_NOTIFY_THRESHOLD",
+                                           help="With --notify: notify only if you need >= this NIS/day (0 = always)"),
+    style: str = typer.Option(config.DEFAULTS["notify_style"], "--style", envvar="CIBUS_NOTIFY_STYLE",
+                              help="hybrid (banner for ok/light, sticky popup for strong/danger) | native | popup"),
+    light: float = typer.Option(config.DEFAULTS["light"], envvar="CIBUS_LIGHT", help="Light warning when need/day >= this"),
+    strong: float = typer.Option(config.DEFAULTS["strong"], envvar="CIBUS_STRONG", help="Strong warning when need/day >= this"),
     simulate: Optional[str] = typer.Option(None, help="Test: fake balance for level ok|light|strong|danger"),
+    force: bool = typer.Option(False, "--force", help="With --notify: also on a non-working day"),
 ):
     """Print short status. Exit 1 if danger."""
     wd = parse_workdays(workdays)
@@ -71,7 +74,7 @@ def check(
             raise typer.Exit(2)
         need = {"ok": 0.3, "light": 0.6, "strong": 0.9, "danger": 1.5}[simulate] * max_per_day
         balance = round(need * max(1, working_days_left(date.today(), wd, include_today, off)))
-    if notify and not simulate and not is_working_day(date.today(), wd, off):
+    if notify and not simulate and not force and not is_working_day(date.today(), wd, off):
         raise typer.Exit(0)  # scheduled run on a non-working day: stay silent
     if balance is None:
         from .fetch import fetch_balance
@@ -80,12 +83,13 @@ def check(
     days = working_days_left(date.today(), wd, include_today, off)
     r = compute(balance, days, max_per_day, light, strong)
     msg = r.brief()
-    typer.echo(json.dumps(r.__dict__) if as_json else msg)
-    if notify and LEVELS.index(r.level) >= LEVELS.index(min_level):
+    typer.echo(json.dumps(r.as_dict()) if as_json else msg)
+    if notify and (r.level == "danger" or r.needed_per_day >= notify_threshold):
         from . import notify as n
 
         if via == "mac":
-            n.notify_mac(r.level, msg)
+            sticky = style == "popup" or (style == "hybrid" and r.level in ("strong", "danger"))
+            n.notify_popup(r) if sticky else n.notify_mac(r)
         elif via == "teams":
             hook = os.getenv("CIBUS_TEAMS_WEBHOOK")
             if not hook:
@@ -122,8 +126,15 @@ def _install_schedule() -> str:
     with PLIST.open("wb") as f:
         plistlib.dump(plist, f)
     gui = f"gui/{os.getuid()}"
-    subprocess.run(["launchctl", "bootout", gui, str(PLIST)], capture_output=True)
-    subprocess.run(["launchctl", "bootstrap", gui, str(PLIST)], check=True)
+    try:
+        subprocess.run(["launchctl", "bootout", gui, str(PLIST)], capture_output=True)
+        r = subprocess.run(["launchctl", "bootstrap", gui, str(PLIST)], capture_output=True, text=True)
+    except FileNotFoundError:
+        typer.echo("launchctl not found. The daily job needs macOS.", err=True)
+        raise typer.Exit(1)
+    if r.returncode != 0:
+        typer.echo(f"launchctl bootstrap failed: {(r.stderr or r.stdout).strip()[:200]}", err=True)
+        raise typer.Exit(1)
     return f"daily {cfg['time']} on {cfg['workdays']}. log: {log}"
 
 
@@ -132,22 +143,35 @@ def schedule_install(
     time: Optional[str] = typer.Option(None, help="HH:MM local time"),
     workdays: Optional[str] = typer.Option(None),
     skip_holidays: Optional[bool] = typer.Option(None, "--skip-holidays/--no-skip-holidays"),
-    min_level: Optional[str] = typer.Option(None, "--min-level"),
+    notify_threshold: Optional[str] = typer.Option(None, "--notify-threshold",
+                                                   help="NIS/day you must need before notifying, or 'always'"),
     via: Optional[str] = typer.Option(None, "--via"),
+    run_now: bool = typer.Option(True, "--run-now/--no-run-now", help="Fetch the balance right after installing"),
 ):
     """Install/update the daily macOS job. Given options are saved to config.toml."""
-    if time:
-        h, m = time.split(":")
-        time = f"{int(h):02d}:{int(m):02d}"
+    try:
+        time = config.coerce("time", time) if time else None
+        workdays = config.coerce("workdays", workdays) if workdays else None
+        via = config.coerce("via", via) if via else None
+        thr = config.coerce("notify_threshold", notify_threshold) if notify_threshold is not None else None
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2)
     config.update(time=time, workdays=workdays, skip_holidays=skip_holidays,
-                  min_level=min_level, via=via)
+                  notify_threshold=thr, via=via)
     typer.echo("installed: " + _install_schedule())
+    if run_now:
+        typer.echo("your current state:")
+        subprocess.run([_exe(), "check", "--notify", "--notify-threshold", "0", "--force"])
 
 
 @app.command("schedule-remove")
 def schedule_remove():
     """Remove the daily job."""
-    subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}", str(PLIST)], capture_output=True)
+    try:
+        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}", str(PLIST)], capture_output=True)
+    except FileNotFoundError:
+        pass  # not macOS: nothing was loaded
     PLIST.unlink(missing_ok=True)
     typer.echo("removed")
 
@@ -180,6 +204,12 @@ def setup(
         workdays=typer.prompt("Working days", default=cfg["workdays"]),
         skip_holidays=typer.confirm("Skip official Israeli holidays?", default=cfg["skip_holidays"]),
     )
+    always = typer.confirm("Notify every working day, even when all is fine?",
+                           default=cfg["notify_threshold"] == 0)
+    thr = 0 if always else float(typer.prompt(
+        "Notify only when you must spend at least this many NIS per day (50 = light warning)",
+        default=cfg["notify_threshold"] or 50))
+    cfg["notify_threshold"] = int(thr) if float(thr).is_integer() else thr
     both = typer.confirm("Skip Purim and Hanukkah days?", default=cfg["skip_purim"] and cfg["skip_hanukkah"])
     cfg.update(skip_purim=both, skip_hanukkah=both)
     h, m = str(cfg["time"]).split(":")
@@ -194,10 +224,10 @@ def setup(
         from .fetch import login as _login
 
         _login()
-    typer.echo("\nTest run:")
-    subprocess.run([_exe(), "check"])
     if not skip_schedule:
         typer.echo("\ninstalled: " + _install_schedule())
+    typer.echo("\nYour current state:")
+    subprocess.run([_exe(), "check"] + ([] if skip_schedule else ["--notify", "--notify-threshold", "0", "--force"]))
     typer.echo("\nDone. Change anything later: cibus-budget config show")
 
 
@@ -238,11 +268,6 @@ def config_set(key: str, value: str):
     except ValueError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(2)
-    if key == "time":
-        h, m = value.split(":")
-        v = f"{int(h):02d}:{int(m):02d}"
-    if key == "workdays":
-        parse_workdays(value)
     config.update(**{key: v})
     typer.echo(f"{key} = {v}")
     if key in ("time", "workdays") and PLIST.exists():

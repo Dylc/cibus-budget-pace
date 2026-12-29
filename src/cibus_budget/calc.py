@@ -63,8 +63,14 @@ class Result:
     max_spendable: float
     leftover: float  # money unspent even at max/day
     needed_per_day: float
-    danger: bool
-    level: str = "ok"  # ok | warn | danger
+    level: str = "ok"  # ok | light | strong | danger
+
+    @property
+    def danger(self) -> bool:
+        return self.level == "danger"
+
+    def as_dict(self) -> dict:
+        return {**self.__dict__, "danger": self.danger}
 
     def brief(self) -> str:
         if self.days_left == 0:
@@ -100,5 +106,4 @@ def compute(balance: float, days_left: int, max_per_day: float,
         level = "light"
     else:
         level = "ok"
-    return Result(balance, days_left, max_per_day, max_spendable, leftover, need,
-                  level == "danger", level)
+    return Result(balance, days_left, max_per_day, max_spendable, leftover, need, level)

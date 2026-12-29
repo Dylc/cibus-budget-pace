@@ -115,24 +115,49 @@ def _call(t: dict) -> dict:
     return json.load(urllib.request.urlopen(req, timeout=30))
 
 
+AUTH_CODES = (400, 401, 403)
+LOGIN_HINT = "login failed or OTP needed. Check: cibus-budget config show ; then run: cibus-budget login"
+
+
+class Unauthorized(Exception):
+    """Token missing, expired or rejected: a fresh login can fix it."""
+
+
+def _read_balance(t: dict, debug: bool = False) -> float:
+    """Call the API once. Unauthorized -> Unauthorized. Anything else odd -> SystemExit that
+    says what is wrong, without a pointless re-login."""
+    try:
+        info = _call(t)
+    except urllib.error.HTTPError as e:
+        if e.code in AUTH_CODES:
+            raise Unauthorized(f"HTTP {e.code}") from None
+        raise SystemExit(f"Cibus API error: HTTP {e.code}. Try again later.") from None
+    if not isinstance(info, dict):
+        raise SystemExit(f"Cibus API changed: expected a JSON object, got {type(info).__name__}.")
+    if debug:
+        print({k: info.get(k) for k in ("budget", "budget_balance", "cycle")})
+    if info.get("budget_balance") is not None:
+        try:
+            return float(info["budget_balance"])
+        except (TypeError, ValueError):
+            raise SystemExit(f"Cibus API changed: budget_balance is not a number "
+                             f"({type(info['budget_balance']).__name__}).") from None
+    if info.get("http_code") in AUTH_CODES:  # API answers 200 with the error in the body
+        raise Unauthorized(f"code {info.get('code')}: {info.get('msg')}")
+    if "code" in info or "msg" in info:
+        raise SystemExit(f"Cibus API error: code {info.get('code')}: {info.get('msg')}")
+    raise SystemExit("Cibus API changed: no 'budget_balance' in the response "
+                     f"(fields: {', '.join(sorted(info)) or 'none'}). Not an expired login.")
+
+
 def fetch_balance(debug: bool = False) -> float:
     if not TOKEN_FILE.exists() and not auto_login():
         raise SystemExit("no session. run: cibus-budget login")
-    try:
-        info = _call(json.loads(TOKEN_FILE.read_text()))
-    except urllib.error.HTTPError as e:
-        if e.code not in (400, 401, 403):
-            raise
-        info = {}
-    if info.get("budget_balance") is None:  # expired/invalid -> silent refresh, retry once
-        if not auto_login():
-            raise SystemExit("login failed or OTP needed. Check: cibus-budget config show ; then run: cibus-budget login")
+    for attempt in (1, 2):
         try:
-            info = _call(json.loads(TOKEN_FILE.read_text()))
-        except urllib.error.HTTPError:
-            info = {}
-    if debug:
-        print({k: info.get(k) for k in ("budget", "budget_balance", "cycle")})
-    if info.get("budget_balance") is None:
-        raise SystemExit("login failed or OTP needed. Check: cibus-budget config show ; then run: cibus-budget login")
-    return float(info["budget_balance"])
+            return _read_balance(json.loads(TOKEN_FILE.read_text()), debug)
+        except Unauthorized as e:
+            if debug:
+                print(f"unauthorized: {e}")
+            if attempt == 2 or not auto_login():  # expired -> silent refresh, retry once
+                raise SystemExit(LOGIN_HINT) from None

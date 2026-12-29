@@ -22,26 +22,54 @@ def send_teams(webhook: str, text: str) -> None:
     urllib.request.urlopen(req, timeout=30).read()
 
 
-def mac_notify(text: str, title: str = "Cibus budget", sound: str | None = None) -> None:
+def mac_notify(text: str, title: str = "Cibus budget", sound: str | None = None,
+               subtitle: str | None = None) -> None:
     """Native macOS notification. Text passed as argv (no shell/AppleScript injection)."""
     import subprocess
 
-    subprocess.run(
-        ["osascript",
-         "-e", "on run argv",
-         "-e", "display notification (item 1 of argv) with title (item 2 of argv)"
-               + (" sound name (item 3 of argv)" if sound else ""),
-         "-e", "end run", text, title, *([sound] if sound else [])],
-        check=True, timeout=30)
+    args, script = [text, title], "display notification (item 1 of argv) with title (item 2 of argv)"
+    if subtitle:
+        args.append(subtitle)
+        script += f" subtitle (item {len(args)} of argv)"
+    if sound:
+        args.append(sound)
+        script += f" sound name (item {len(args)} of argv)"
+    subprocess.run(["osascript", "-e", "on run argv", "-e", script, "-e", "end run", *args],
+                   check=True, timeout=30)
 
 
-# level -> (emoji color, title, alert style, sound, sticky)
-STYLE = {
-    "ok":     ("🟢", "Cibus budget: OK", "informational", None, True),
-    "light":  ("🟡", "Cibus: light warning", "informational", "Ping", True),
-    "strong": ("🟠", "Cibus: STRONG warning", "warning", "Sosumi", True),
-    "danger": ("🔴", "Cibus: DANGER - spend your money!", "critical", "Basso", True),
+_TITLES = {
+    "ok": "🟢 Cibus · All good",
+    "light": "🟡 Cibus · Heads up",
+    "strong": "🟠 Cibus · Warning",
+    "danger": "🔴 Cibus · Spend now!",
 }
+_SOUNDS = {"ok": None, "light": "Tink", "strong": "Sosumi", "danger": "Basso"}
+
+
+def format_result(r) -> tuple[str, str, str]:
+    """(title, subtitle, body) for a calc.Result. Short, one clear action."""
+    days = f"{r.days_left} working day{'s' if r.days_left != 1 else ''}"
+    sub = f"₪{r.balance:.0f} left · {days}"
+    need, mx = f"₪{r.needed_per_day:.0f}", f"₪{r.max_per_day:.0f}"
+    if r.days_left == 0:
+        body = "No working days left this month." + (
+            f" ₪{r.balance:.0f} will be lost." if r.balance > 0 else "")
+    elif r.level == "danger":
+        body = (f"You need {need}/day but your max is {mx}. ₪{r.leftover:.0f} will be lost."
+                if r.leftover > 0 else f"You need {need}/day, your full max. Spend it all, every day.")
+    elif r.level == "strong":
+        body = f"You need {need}/day of your {mx} max. Almost no slack left."
+    elif r.level == "light":
+        body = f"Spend about {need}/day to use it all (max {mx})."
+    else:
+        body = f"You're on track: about {need}/day (max {mx})."
+    return _TITLES[r.level], sub, body
+
+
+def notify_mac(r) -> None:
+    title, sub, body = format_result(r)
+    mac_notify(body, title, _SOUNDS[r.level], sub)
 
 
 def mac_alert(text: str, title: str, style: str, sound: str | None = None) -> None:
@@ -59,15 +87,41 @@ def mac_alert(text: str, title: str, style: str, sound: str | None = None) -> No
         check=True, capture_output=True)  # no timeout: waits for click
 
 
-def notify_mac(level: str, text: str) -> None:
-    emoji, title, style, sound, sticky = STYLE[level]
-    if sticky:
-        try:
-            mac_popup(level, text, f"{emoji} {title}", sound)
-        except Exception:  # fall back to centered native dialog
-            mac_alert(text, f"{emoji} {title}", style, sound)
-    else:
-        mac_notify(text, f"{emoji} {title}")
+_ALERT_STYLE = {"ok": "informational", "light": "informational", "strong": "warning", "danger": "critical"}
+
+
+def _pidfile():
+    from . import config
+
+    return config.HOME / "popup.pid"
+
+
+def close_old_popups() -> None:
+    """An ignored popup from an earlier day would pile up; replace it (tracked by pid, not by name)."""
+    import os
+    import signal
+    import subprocess
+
+    f = _pidfile()
+    try:
+        pid = int(f.read_text())
+        cmd = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout
+        if "osascript" in cmd:
+            os.kill(pid, signal.SIGTERM)
+    except (OSError, ValueError):
+        pass
+    f.unlink(missing_ok=True)
+
+
+def notify_popup(r) -> None:
+    """Sticky colored window, top-right, stays until the user clicks OK."""
+    title, sub, body = format_result(r)
+    text = f"{sub}\n{body}"
+    close_old_popups()
+    try:
+        mac_popup(r.level, text, title.split(" ", 1)[1], _SOUNDS[r.level])
+    except Exception:  # fall back to centered native dialog
+        mac_alert(text, title, _ALERT_STYLE[r.level], _SOUNDS[r.level])
 
 
 # ---- custom top-right popup (JXA/AppKit, no extra deps) ----
@@ -112,10 +166,10 @@ function run(argv) {
 
 # level -> (r, g, b, dark text)
 _COLORS = {
-    "ok": (0.18, 0.62, 0.35, False),
-    "light": (0.98, 0.80, 0.20, True),
-    "strong": (0.95, 0.50, 0.10, False),
-    "danger": (0.82, 0.12, 0.12, False),
+    "ok": (0.36, 0.54, 0.42, False),      # sage green
+    "light": (0.89, 0.72, 0.31, True),    # warm sand / mustard (dark text)
+    "strong": (0.78, 0.41, 0.23, False),  # terracotta
+    "danger": (0.66, 0.23, 0.21, False),  # brick red
 }
 
 
@@ -125,6 +179,14 @@ def mac_popup(level: str, text: str, title: str, sound: str | None = None) -> No
     if sound:
         subprocess.Popen(["afplay", f"/System/Library/Sounds/{sound}.aiff"])
     r, g, b, dark = _COLORS[level]
-    subprocess.run(["osascript", "-l", "JavaScript", "-e", _POPUP_JS, title, text,
-                    str(r), str(g), str(b), "1" if dark else "0"],
-                   check=True, capture_output=True)  # waits for click
+    proc = subprocess.Popen(["osascript", "-l", "JavaScript", "-e", _POPUP_JS, title, text,
+                             str(r), str(g), str(b), "1" if dark else "0"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    f = _pidfile()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(str(proc.pid))
+    code = proc.wait()  # waits for click
+    if f.exists() and f.read_text() == str(proc.pid):
+        f.unlink(missing_ok=True)
+    if code not in (0, -15):  # -15 = replaced by a newer popup
+        raise RuntimeError(f"popup failed ({code})")
