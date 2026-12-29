@@ -100,12 +100,6 @@ System Settings → Notifications → **Script Editor** to **Alerts**. Fonts and
 
 Test any level: `cibus-budget check --simulate ok|light|strong|danger --notify --notify-threshold 0`
 
-## How login works
-
-- `login` opens Chrome with a saved profile. You enter the OTP.
-- The site token lasts 24 hours. When it expires, `check` logs in again by itself, headless, with your saved username and password.
-- A "remember this device" cookie (about 30 days) skips the OTP. When it expires, the automatic login fails. Run `cibus-budget login` again.
-
 ## Q&A
 
 <details>
@@ -169,6 +163,15 @@ To change the time: `schtasks /change /tn cibus-budget /st 09:30`.
 - **Windows**: not yet, and untested. The same manual Task Scheduler + Teams route is described there.
 
 Linux and Windows support is on the roadmap below.
+
+</details>
+
+<details>
+<summary>How does login work?</summary>
+
+- `login` opens Chrome with a saved profile. You enter the OTP.
+- The site token lasts 24 hours. When it expires, `check` logs in again by itself, headless, with your saved username and password.
+- A "remember this device" cookie (about 30 days) skips the OTP. When it expires, the automatic login fails. Run `cibus-budget login` again.
 
 </details>
 
