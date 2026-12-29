@@ -23,7 +23,7 @@ Not for you if you are on Linux or Windows: only macOS is supported (see the [Q&
 
 ## Installation
 
-Needs macOS, [Google Chrome][chrome] and [uv][uv].
+Needs macOS, Google Chrome and `uv`.
 
 ```bash
 uv tool install git+https://github.com/Dylc/cibus-budget.git
@@ -238,6 +238,3 @@ Notes for contributors and AI coding agents are in [AGENTS.md](AGENTS.md). Run t
 `.venv/bin/pytest` and the linter with `.venv/bin/ruff check src tests scripts`.
 
 No license has been chosen yet, so by default all rights are reserved.
-
-[chrome]: https://www.google.com/chrome/
-[uv]: https://docs.astral.sh/uv/getting-started/installation/
