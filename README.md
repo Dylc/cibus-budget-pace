@@ -26,80 +26,6 @@ Remove: `cibus-budget uninstall --purge && uv tool uninstall cibus-budget`.
 </details>
 
 
-## Commands
-
-| command | what it does |
-|---|---|
-| `setup` | Guided first-time setup. Safe to re-run. |
-| `check` | Fetch balance and print status. Exit code 1 on danger. |
-| `login` | Visible login (handles 2FA / OTP). Run again when the OTP is needed. |
-| `password` | Change the stored password. |
-| `config show` / `config set KEY VALUE` | See or change settings. |
-| `schedule-install` / `schedule-remove` | Install, update or remove the daily job. |
-| `uninstall [--purge]` | Remove the job. `--purge` also deletes saved data and the Keychain password. |
-
-## Settings
-
-Set with `config set KEY VALUE`. Each one can also be an env var or a `check` option, and
-`check` options win over everything.
-
-| key | env var / `check` option | default | meaning |
-|---|---|---|---|
-| `max_per_day` | `CIBUS_MAX_PER_DAY` / `--max-per-day` | 100 | Most you can spend per day (NIS). |
-| `workdays` | `CIBUS_WORKDAYS` / `--workdays` | sun,mon,tue,wed,thu | Days you spend on Cibus. |
-| `skip_holidays` | `CIBUS_SKIP_HOLIDAYS` / `--skip-holidays` | false | Don't count official Israeli holidays (Pesach, Rosh Hashanah...). Off = they count as working days. |
-| `skip_purim` | `CIBUS_SKIP_PURIM` / `--no-skip-purim` | **true** | Don't count Purim (14 Adar). |
-| `skip_hanukkah` | `CIBUS_SKIP_HANUKKAH` / `--no-skip-hanukkah` | **true** | Don't count the 8 days of Hanukkah. |
-| `off_dates` | `CIBUS_OFF_DATES` / `--off-dates` | | Your own days off, e.g. `2026-12-30,2027-01-05`. |
-| `time` | `CIBUS_TIME` | 10:30 | Daily reminder time. |
-| `light` | `CIBUS_LIGHT` / `--light` | 50 | Light warning when you need >= this per day. |
-| `strong` | `CIBUS_STRONG` / `--strong` | 80 | Strong warning when you need >= this per day. |
-| `notify_threshold` | `CIBUS_NOTIFY_THRESHOLD` / `--notify-threshold` | 50 | Notify only when you need to spend at least this many NIS per day. `always` (or 0) = notify every working day, even when all is fine. Danger always notifies. |
-| `via` | `CIBUS_NOTIFY_VIA` / `--via` | mac | `mac` or `teams` (needs `CIBUS_TEAMS_WEBHOOK`). |
-| `notify_style` | `CIBUS_NOTIFY_STYLE` / `--style` | hybrid | `hybrid` = normal banner for ok/light, sticky colored popup for strong/danger. `native` = banners only. `popup` = popups only. |
-| `user` | `CIBUS_USER` | | Cibus username. |
-
-Order of priority: command option > env var > `.env` file > `config.toml` > default.
-Other `check` options: `--include-today/--exclude-today`, `--json`, `--balance N` (skip fetching),
-`--simulate ok|light|strong|danger` (test a notification), `--debug`.
-
-On a non-working day (weekend day, or any day skipped by the settings above) the daily job stays silent.
-
-Example: count Purim and Hanukkah as normal days, but skip official holidays:
-
-    cibus-budget config set skip_purim false
-    cibus-budget config set skip_hanukkah false
-    cibus-budget config set skip_holidays true
-
-## Notifications (macOS)
-
-Regular macOS notifications, top-right corner:
-
-    🟡 Cibus · Heads up
-    ₪240 left · 4 working days
-    Spend about ₪60/day to use it all (max ₪100).
-
-| level | need per day | title | sound |
-|---|---|---|---|
-| 🟢 ok | under 50 | All good | none |
-| 🟡 light | 50 or more | Heads up | Tink |
-| 🟠 strong | 80 or more | Warning | Sosumi |
-| 🔴 danger | max per day or more | Spend now! | Basso |
-
-By default nothing is shown while everything is fine (need under 50 NIS/day).
-Always notify: `cibus-budget config set notify_threshold always`.
-Notify only from a higher level: `cibus-budget config set notify_threshold 80`.
-Danger always notifies.
-
-**Warning and danger stay until you close them** (default `hybrid` style). Ok and light use a normal
-banner. Strong and danger open a colored window in the top-right corner (sand, terracotta, brick red)
-that stays until you click OK. A popup you ignored is replaced by the next one, so they don't pile up.
-
-Want every notification to stay? Use `config set notify_style popup`, or keep `native` and set
-System Settings → Notifications → **Script Editor** to **Alerts**. Fonts and colors of banners are set by macOS.
-
-Test any level: `cibus-budget check --simulate ok|light|strong|danger --notify --notify-threshold 0`
-
 ## Q&A
 
 <details>
@@ -174,6 +100,80 @@ Linux and Windows support is on the roadmap below.
 - A "remember this device" cookie (about 30 days) skips the OTP. When it expires, the automatic login fails. Run `cibus-budget login` again.
 
 </details>
+
+## Commands
+
+| command | what it does |
+|---|---|
+| `setup` | Guided first-time setup. Safe to re-run. |
+| `check` | Fetch balance and print status. Exit code 1 on danger. |
+| `login` | Visible login (handles 2FA / OTP). Run again when the OTP is needed. |
+| `password` | Change the stored password. |
+| `config show` / `config set KEY VALUE` | See or change settings. |
+| `schedule-install` / `schedule-remove` | Install, update or remove the daily job. |
+| `uninstall [--purge]` | Remove the job. `--purge` also deletes saved data and the Keychain password. |
+
+## Settings
+
+Set with `config set KEY VALUE`. Each one can also be an env var or a `check` option, and
+`check` options win over everything.
+
+| key | env var / `check` option | default | meaning |
+|---|---|---|---|
+| `max_per_day` | `CIBUS_MAX_PER_DAY` / `--max-per-day` | 100 | Most you can spend per day (NIS). |
+| `workdays` | `CIBUS_WORKDAYS` / `--workdays` | sun,mon,tue,wed,thu | Days you spend on Cibus. |
+| `skip_holidays` | `CIBUS_SKIP_HOLIDAYS` / `--skip-holidays` | false | Don't count official Israeli holidays (Pesach, Rosh Hashanah...). Off = they count as working days. |
+| `skip_purim` | `CIBUS_SKIP_PURIM` / `--no-skip-purim` | **true** | Don't count Purim (14 Adar). |
+| `skip_hanukkah` | `CIBUS_SKIP_HANUKKAH` / `--no-skip-hanukkah` | **true** | Don't count the 8 days of Hanukkah. |
+| `off_dates` | `CIBUS_OFF_DATES` / `--off-dates` | | Your own days off, e.g. `2026-12-30,2027-01-05`. |
+| `time` | `CIBUS_TIME` | 10:30 | Daily reminder time. |
+| `light` | `CIBUS_LIGHT` / `--light` | 50 | Light warning when you need >= this per day. |
+| `strong` | `CIBUS_STRONG` / `--strong` | 80 | Strong warning when you need >= this per day. |
+| `notify_threshold` | `CIBUS_NOTIFY_THRESHOLD` / `--notify-threshold` | 50 | Notify only when you need to spend at least this many NIS per day. `always` (or 0) = notify every working day, even when all is fine. Danger always notifies. |
+| `via` | `CIBUS_NOTIFY_VIA` / `--via` | mac | `mac` or `teams` (needs `CIBUS_TEAMS_WEBHOOK`). |
+| `notify_style` | `CIBUS_NOTIFY_STYLE` / `--style` | hybrid | `hybrid` = normal banner for ok/light, sticky colored popup for strong/danger. `native` = banners only. `popup` = popups only. |
+| `user` | `CIBUS_USER` | | Cibus username. |
+
+Order of priority: command option > env var > `.env` file > `config.toml` > default.
+Other `check` options: `--include-today/--exclude-today`, `--json`, `--balance N` (skip fetching),
+`--simulate ok|light|strong|danger` (test a notification), `--debug`.
+
+On a non-working day (weekend day, or any day skipped by the settings above) the daily job stays silent.
+
+Example: count Purim and Hanukkah as normal days, but skip official holidays:
+
+    cibus-budget config set skip_purim false
+    cibus-budget config set skip_hanukkah false
+    cibus-budget config set skip_holidays true
+
+## Notifications (macOS)
+
+Regular macOS notifications, top-right corner:
+
+    🟡 Cibus · Heads up
+    ₪240 left · 4 working days
+    Spend about ₪60/day to use it all (max ₪100).
+
+| level | need per day | title | sound |
+|---|---|---|---|
+| 🟢 ok | under 50 | All good | none |
+| 🟡 light | 50 or more | Heads up | Tink |
+| 🟠 strong | 80 or more | Warning | Sosumi |
+| 🔴 danger | max per day or more | Spend now! | Basso |
+
+By default nothing is shown while everything is fine (need under 50 NIS/day).
+Always notify: `cibus-budget config set notify_threshold always`.
+Notify only from a higher level: `cibus-budget config set notify_threshold 80`.
+Danger always notifies.
+
+**Warning and danger stay until you close them** (default `hybrid` style). Ok and light use a normal
+banner. Strong and danger open a colored window in the top-right corner (sand, terracotta, brick red)
+that stays until you click OK. A popup you ignored is replaced by the next one, so they don't pile up.
+
+Want every notification to stay? Use `config set notify_style popup`, or keep `native` and set
+System Settings → Notifications → **Script Editor** to **Alerts**. Fonts and colors of banners are set by macOS.
+
+Test any level: `cibus-budget check --simulate ok|light|strong|danger --notify --notify-threshold 0`
 
 ## Development
 
