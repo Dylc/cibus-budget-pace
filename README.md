@@ -25,57 +25,6 @@ Remove: `cibus-budget uninstall --purge && uv tool uninstall cibus-budget`.
 
 </details>
 
-## Where is my username and password? How do I change them?
-
-| what | where it is saved | how to change |
-|---|---|---|
-| username | `~/.cibus-budget/config.toml` | `cibus-budget config set user NEW_NAME` |
-| password | macOS **Keychain** (Keychain Access app, search `cibus-budget`). Never in a plain file. | `cibus-budget password` |
-| settings (time, max per day...) | `~/.cibus-budget/config.toml` | `cibus-budget config set KEY VALUE`, or edit the file |
-| login session | `~/.cibus-budget/token` and `browser-profile/` | `cibus-budget login` |
-| daily job log | `~/.cibus-budget/run.log` | |
-
-`cibus-budget config show` prints all of this, with the current values.
-Wrong password? Run `cibus-budget password`, then `cibus-budget check` to test.
-Changed the username? Also run `cibus-budget password`, because the Keychain item belongs to the username.
-
-## Change the daily time
-
-    cibus-budget config set time 08:45
-
-That updates the daily job right away. Same for `workdays`. Details per system:
-
-<details>
-<summary>macOS / Linux / Windows</summary>
-
-**macOS** (supported)
-
-    cibus-budget config set time 08:45         # or: cibus-budget schedule-install --time 08:45
-    cibus-budget schedule-remove               # stop reminders
-
-The job is a `launchd` agent: `~/Library/LaunchAgents/com.cibus-budget.daily.plist`.
-If the laptop is asleep at that time, it runs when the laptop wakes up.
-
-**Linux** (not supported yet: no desktop notification, no `setup`, and the Keychain is macOS only)
-
-You can run the check yourself with Teams as the output. Set `CIBUS_USER`, `CIBUS_PASS` and
-`CIBUS_TEAMS_WEBHOOK` as env vars, then edit your crontab with `crontab -e`:
-
-    # minute hour * * days(0=Sun)   08:45, Sunday to Thursday
-    45 8 * * 0-4  cibus-budget check --notify --via teams
-
-To change the time, edit the first two numbers.
-
-**Windows** (not supported yet, and untested)
-
-Task Scheduler from a terminal (set the same env vars as above):
-
-    schtasks /create /tn cibus-budget /sc weekly /d SUN,MON,TUE,WED,THU /st 08:45 ^
-      /tr "cibus-budget check --notify --via teams"
-
-To change the time: `schtasks /change /tn cibus-budget /st 09:30`.
-
-</details>
 
 ## Commands
 
@@ -160,10 +109,63 @@ Test any level: `cibus-budget check --simulate ok|light|strong|danger --notify -
 ## Q&A
 
 <details>
+<summary>Where is my username and password? How do I change them?</summary>
+
+| what | where it is saved | how to change |
+|---|---|---|
+| username | `~/.cibus-budget/config.toml` | `cibus-budget config set user NEW_NAME` |
+| password | macOS **Keychain** (Keychain Access app, search `cibus-budget`). Never in a plain file. | `cibus-budget password` |
+| settings (time, max per day...) | `~/.cibus-budget/config.toml` | `cibus-budget config set KEY VALUE`, or edit the file |
+| login session | `~/.cibus-budget/token` and `browser-profile/` | `cibus-budget login` |
+| daily job log | `~/.cibus-budget/run.log` | |
+
+`cibus-budget config show` prints all of this, with the current values.
+Wrong password? Run `cibus-budget password`, then `cibus-budget check` to test.
+Changed the username? Also run `cibus-budget password`, because the Keychain item belongs to the username.
+
+</details>
+
+<details>
+<summary>How do I change the daily time?</summary>
+
+    cibus-budget config set time 08:45
+
+That updates the daily job right away. Same for `workdays`. Details per system:
+
+**macOS** (supported)
+
+    cibus-budget config set time 08:45         # or: cibus-budget schedule-install --time 08:45
+    cibus-budget schedule-remove               # stop reminders
+
+The job is a `launchd` agent: `~/Library/LaunchAgents/com.cibus-budget.daily.plist`.
+If the laptop is asleep at that time, it runs when the laptop wakes up.
+
+**Linux** (not supported yet: no desktop notification, no `setup`, and the Keychain is macOS only)
+
+You can run the check yourself with Teams as the output. Set `CIBUS_USER`, `CIBUS_PASS` and
+`CIBUS_TEAMS_WEBHOOK` as env vars, then edit your crontab with `crontab -e`:
+
+    # minute hour * * days(0=Sun)   08:45, Sunday to Thursday
+    45 8 * * 0-4  cibus-budget check --notify --via teams
+
+To change the time, edit the first two numbers.
+
+**Windows** (not supported yet, and untested)
+
+Task Scheduler from a terminal (set the same env vars as above):
+
+    schtasks /create /tn cibus-budget /sc weekly /d SUN,MON,TUE,WED,THU /st 08:45 ^
+      /tr "cibus-budget check --notify --via teams"
+
+To change the time: `schtasks /change /tn cibus-budget /st 09:30`.
+
+</details>
+
+<details>
 <summary>Does this work on Linux? Mac? Windows?</summary>
 
 - **macOS**: yes. This is the only supported system. It needs Google Chrome.
-- **Linux**: not yet. There is no desktop notification and no `setup`, and the password is kept in the macOS Keychain. You can still run `check` yourself with cron and get the result in Teams. See the Linux notes under "Change the daily time".
+- **Linux**: not yet. There is no desktop notification and no `setup`, and the password is kept in the macOS Keychain. You can still run `check` yourself with cron and get the result in Teams. See "How do I change the daily time?" above.
 - **Windows**: not yet, and untested. The same manual Task Scheduler + Teams route is described there.
 
 Linux and Windows support is on the roadmap below.
